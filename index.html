@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Home VR</title>
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#171a2b;color:#f4f1ff;font-family:system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;background:#171a2b;text-align:center;padding:16px}
+h1{margin:0;font-size:2rem}
+button{font:600 1.05rem system-ui;border:0;border-radius:999px;padding:14px 28px;background:#8fb4ff;color:#111527;min-width:240px}
+p{margin:0;max-width:44ch;line-height:1.4}
+#erro{color:#ffb4a8}
+</style>
+</head>
+<body>
+<div id="menu">
+  <h1>Home VR</h1>
+  <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
+  <button id="vr" disabled>Entrar com VR Box</button>
+  <button id="tela" disabled>Testar sem VR Box</button>
+  <p id="erro">Carregando... (versão 3)</p>
+</div>
+<script>
+function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
+addEventListener('error',function(e){
+  avisa(e.message?'Erro: '+e.message+' (linha '+e.lineno+')':'Erro: não consegui baixar o motor 3D. Verifique a internet e abra o link no Chrome.');
+},true);
+addEventListener('unhandledrejection',function(e){avisa('Erro: '+(e.reason&&e.reason.message||e.reason));});
+setTimeout(function(){
+  if(document.getElementById('vr').disabled && /Carregando/.test(document.getElementById('erro').textContent))
+    avisa('O app não carregou. Abra pelo link https no Chrome, não pelo arquivo nem pela prévia do chat. Endereço atual: '+location.protocol);
+},8000);
+</script>
+<video id="video" playsinline muted style="display:none"></video>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const $ = id => document.getElementById(id);
+const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2a2f4a);
+const cam = new THREE.PerspectiveCamera(80,1,0.03,50);
+cam.position.set(0,1.6,0); scene.add(cam);
+const eye = cam.clone();
+scene.add(new THREE.HemisphereLight(0xfff0e0,0x404060,2));
+const sol = new THREE.DirectionalLight(0xffd2a0,1.5); sol.position.set(-2,4,1); scene.add(sol);
+
+function add(geo,cor,x,y,z,pai=scene){
+  const m = new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:cor}));
+  m.position.set(x,y,z); pai.add(m); return m;
+}
+const box=(w,h,d,c,x,y,z)=>add(new THREE.BoxGeometry(w,h,d),c,x,y,z);
+// Sala
+box(8,.1,8,0x8a6248,0,-.05,0);                       // piso
+box(8,4,.1,0x3b4166,0,2,-3.6); box(8,4,.1,0x3b4166,0,2,3.6);
+box(.1,4,8,0x333858,-3.6,2,0); box(.1,4,8,0x333858,3.6,2,0);
+add(new THREE.CircleGeometry(1.5,40),0xc9b8e8,0,.01,-.8).rotation.x=-Math.PI/2; // tapete
+// Janela com pôr do sol (parede esquerda)
+function textura(w,h,desenha){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  desenha(c.getContext('2d'));
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+const ceu=textura(512,256,g=>{
+  const d=g.createLinearGradient(0,0,0,256);
+  d.addColorStop(0,'#4a5aa8'); d.addColorStop(.6,'#f29a8a'); d.addColorStop(1,'#ffd58a');
+  g.fillStyle=d; g.fillRect(0,0,512,256);
+  g.fillStyle='#2b3355'; g.beginPath(); g.moveTo(0,256); g.lineTo(0,200); g.lineTo(130,140); g.lineTo(260,210); g.lineTo(390,150); g.lineTo(512,205); g.lineTo(512,256); g.fill();
+});
+const jan=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMaterial({map:ceu}));
+jan.position.set(-3.54,1.8,-.8); jan.rotation.y=Math.PI/2; scene.add(jan);
+// Sofá à direita
+box(.9,.45,2.2,0x5f7fc4,3,.22,-.5); box(.3,.9,2.2,0x5470b0,3.35,.6,-.5);
+// Suporte da bola
+box(.08,1,.08,0x222536,.3,.5,-.5); box(.25,.04,.25,0x222536,.3,1.02,-.5);
+// Cesta
+const ARO=V(0,2,-2.4), R_ARO=.24, R=.12;
+box(1.1,.75,.06,0xf4f1ff,0,2.28,-2.73); box(.08,2,.08,0x222536,0,1,-2.82);
+const aro=add(new THREE.TorusGeometry(R_ARO,.018,8,40),0xff7a2f,ARO.x,ARO.y,ARO.z); aro.rotation.x=Math.PI/2;
+// Painel
+const pc=document.createElement('canvas'); pc.width=640; pc.height=200;
+const ptex=new THREE.CanvasTexture(pc); ptex.colorSpace=THREE.SRGBColorSpace;
+const painel=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.5),new THREE.MeshBasicMaterial({map:ptex,transparent:true}));
+painel.position.set(-1.5,1.7,-2.2); painel.rotation.y=.55; scene.add(painel);
+let pontos=0, stMao='Mãos: carregando...', stPad='Controle: aperte um botão', textoAnt='';
+function desenhaPainel(){
+  const txt=pontos+stMao+stPad; if(txt===textoAnt) return; textoAnt=txt;
+  const g=pc.getContext('2d'); g.clearRect(0,0,640,200);
+  g.fillStyle='rgba(20,23,40,.9)'; g.beginPath(); g.roundRect?g.roundRect(0,0,640,200,36):g.rect(0,0,640,200); g.fill();
+  g.fillStyle='#fff'; g.font='bold 60px system-ui'; g.fillText('Cestas: '+pontos,30,75);
+  g.font='32px system-ui'; g.fillText(stMao,30,130); g.fillText(stPad,30,175);
+  ptex.needsUpdate=true;
+}
+// Bola
+const bola=add(new THREE.SphereGeometry(R,24,16),0xe8762c,0,0,0);
+for(const rot of [[0,0],[Math.PI/2,0],[0,Math.PI/2]])
+  add(new THREE.TorusGeometry(R,.004,6,40),0x2a160c,0,0,0,bola).rotation.set(rot[0],rot[1],0);
+const vel=V(); let dono=null, solta=false, parada=0, historia=[];
+function reset(){ bola.position.set(.3,1.16,-.5); vel.set(0,0,0); solta=false; dono=null; }
+reset();
+function pegar(quem){ dono=quem; solta=false; historia=[]; vel.set(0,0,0); }
+function lancar(v){ dono=null; solta=true; parada=0; vel.copy(v).clampLength(0,7); }
+
+function fisica(dt){
+  if(!solta) return;
+  const p=bola.position, antes=p.y;
+  vel.y-=9.8*dt; p.addScaledVector(vel,dt);
+  if(p.y<R){ p.y=R; vel.y=Math.abs(vel.y)*.7; vel.x*=.97; vel.z*=.97; }
+  for(const e of ['x','z']) if(Math.abs(p[e])>3.5-R){ p[e]=Math.sign(p[e])*(3.5-R); vel[e]*=-.7; }
+  if(p.z<-2.7+R && Math.abs(p.x)<.55 && p.y>1.9 && p.y<2.66){ p.z=-2.7+R; vel.z=Math.abs(vel.z)*.6; }
+  // batida no aro
+  const c=V(p.x-ARO.x,0,p.z-ARO.z).setLength(R_ARO).add(ARO), n=p.clone().sub(c), d=n.length();
+  if(d<R+.018 && d>0){ n.divideScalar(d); p.copy(c).addScaledVector(n,R+.018); const vn=vel.dot(n); if(vn<0) vel.addScaledVector(n,-1.6*vn); }
+  if(antes>=ARO.y && p.y<ARO.y && Math.hypot(p.x-ARO.x,p.z-ARO.z)<R_ARO-.04){ pontos++; navigator.vibrate?.(200); }
+  parada+=dt; if(parada>5) reset();
+}
+// Mãos
+const video=$('video'); let detector=null, ultimoFrame=-1;
+const maos=[0,1].map(i=>{
+  const g=new THREE.Group(); scene.add(g); g.visible=false;
+  const pts=Array.from({length:21},()=>add(new THREE.SphereGeometry(.012,8,6),i?0x9effd0:0xbcd2ff,0,0,0,g));
+  return {g,pts,pinca:false,pos:V()};
+});
+async function iniciaMaos(){
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}}});
+    video.srcObject=stream; await video.play();
+    const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
+    const fs=await FilesetResolver.forVisionTasks(base+'/wasm');
+    detector=await HandLandmarker.createFromOptions(fs,{
+      baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},
+      runningMode:'VIDEO',numHands:2});
+    stMao='Mãos: 0';
+  }catch(e){ stMao='Mãos: erro '+(e.name||'')+' '+String(e.message||'').slice(0,24); }
+}
+function lerMaos(){
+  if(!detector || video.currentTime===ultimoFrame) return;
+  ultimoFrame=video.currentTime;
+  const res=detector.detectForVideo(video,performance.now());
+  const w=video.videoWidth,h=video.videoHeight, f=(w/2)/Math.tan(THREE.MathUtils.degToRad(33));
+  stMao='Mãos: '+res.landmarks.length;
+  cam.updateMatrixWorld();
+  maos.forEach((m,i)=>{
+    const l=res.landmarks[i]; m.g.visible=!!l;
+    if(!l){ if(dono===m) lancar(V()); m.pinca=false; return; }
+    const d=(a,b)=>Math.hypot((l[a].x-l[b].x)*w,(l[a].y-l[b].y)*h);
+    const palma=Math.max(d(0,9),d(5,17)*1.3), z=.09*f/palma;
+    l.forEach((q,j)=>{
+      const zq=z+q.z*w*z/f;
+      m.pts[j].position.set((q.x-.5)*w*zq/f,-(q.y-.5)*h*zq/f,-zq).applyMatrix4(cam.matrixWorld);
+    });
+    m.pos.copy(m.pts[4].position).add(m.pts[8].position).multiplyScalar(.5);
+    const r=d(4,8)/palma;
+    if(!m.pinca && r<.35){ m.pinca=true; if(m.pos.distanceTo(bola.position)<.25) pegar(m); }
+    else if(m.pinca && r>.55){
+      m.pinca=false;
+      if(dono===m){
+        const a=historia[0], b=historia[historia.length-1];
+        lancar(a&&b&&b.t>a.t ? b.p.clone().sub(a.p).multiplyScalar(1.8/(b.t-a.t)) : V());
+      }
+    }
+    if(dono===m){
+      bola.position.copy(m.pos);
+      const t=performance.now()/1000; historia.push({t,p:m.pos.clone()});
+      while(t-historia[0].t>.25) historia.shift();
+    }
+  });
+}
+// Joy-Con
+let segurando=0, apertado=false;
+function lerControle(dt){
+  const nomes=[];
+  let pads=[];
+  try{ pads=navigator.getGamepads?.()||[]; }
+  catch{ stPad='Controle: bloqueado aqui, use o link https'; }
+  for(const p of pads) if(p)
+    p.buttons.forEach((b,i)=>{ if(b.pressed) nomes.push(i); });
+  if(nomes.length) stPad='Controle: botão '+nomes.join(' + ');
+  if(nomes.length>=2){ zerar=true; if(dono==='pad') reset(); apertado=true; return; }
+  if(nomes.length){
+    if(!apertado && !dono){ pegar('pad'); segurando=0; }
+    apertado=true;
+  }else{
+    if(apertado && dono==='pad'){
+      const dir=V(0,0,-1).applyQuaternion(cam.quaternion); dir.y+=.8;
+      lancar(dir.normalize().multiplyScalar(3+Math.min(segurando,1.5)*2.5));
+    }
+    apertado=false;
+  }
+  if(dono==='pad'){
+    segurando+=dt;
+    bola.position.set(.15,-.2,-.5).applyQuaternion(cam.quaternion).add(cam.position);
+  }
+}
+// Giro da cabeça
+let orient=null, zerar=true, yaw0=0;
+addEventListener('deviceorientation',e=>{ if(e.alpha!==null) orient=e; });
+const q1=new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2), eu=new THREE.Euler(), qs=new THREE.Quaternion();
+function cabeca(){
+  if(!orient) return;
+  const r=THREE.MathUtils.degToRad, ang=r(screen.orientation?.angle||0);
+  eu.set(r(orient.beta),r(orient.alpha),-r(orient.gamma),'YXZ');
+  cam.quaternion.setFromEuler(eu).multiply(q1).multiply(qs.setFromAxisAngle(V(0,0,1),-ang));
+  if(zerar){ yaw0=new THREE.Euler().setFromQuaternion(cam.quaternion,'YXZ').y; zerar=false; }
+  cam.quaternion.premultiply(qs.setFromAxisAngle(V(0,1,0),-yaw0));
+}
+// Arrastar o dedo (sem VR Box e sem sensor)
+let dx=0,dy=0;
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(orient) return;
+  dx-=e.movementX*.005; dy=THREE.MathUtils.clamp(dy-e.movementY*.005,-1.2,1.2);
+  cam.rotation.set(dy,dx,0,'YXZ');
+});
+renderer.domElement.addEventListener('click',()=>zerar=true);
+
+let estereo=true, antes=0;
+function quadro(t){
+  const dt=Math.min((t-antes)/1000,.033); antes=t;
+  cabeca(); lerMaos(); lerControle(dt); fisica(dt); desenhaPainel();
+  const w=innerWidth,h=innerHeight, n=estereo?2:1;
+  renderer.setScissorTest(true);
+  cam.updateMatrixWorld();
+  for(let i=0;i<n;i++){
+    eye.aspect=w/n/h; eye.updateProjectionMatrix();
+    eye.quaternion.copy(cam.quaternion); eye.position.copy(cam.position);
+    if(estereo) eye.position.add(V(i?.032:-.032,0,0).applyQuaternion(cam.quaternion));
+    renderer.setViewport(i*w/n,0,w/n,h); renderer.setScissor(i*w/n,0,w/n,h);
+    renderer.render(scene,eye);
+  }
+}
+const ajusta=()=>renderer.setSize(innerWidth,innerHeight);
+addEventListener('resize',ajusta);
+
+async function entrar(vr){
+  estereo=vr;
+  try{ await DeviceOrientationEvent.requestPermission?.(); }catch{}
+  try{
+    await document.documentElement.requestFullscreen?.();
+    await screen.orientation?.lock?.('landscape');
+  }catch{}
+  try{ await navigator.wakeLock?.request('screen'); }catch{}
+  $('menu').style.display='none'; ajusta(); zerar=true;
+  renderer.setAnimationLoop(quadro); iniciaMaos();
+}
+$('vr').onclick=()=>entrar(true);
+$('tela').onclick=()=>entrar(false);
+$('vr').disabled=$('tela').disabled=false;
+$('erro').textContent='Pronto (versão 3)';
+</script>
+</body>
+</html>
