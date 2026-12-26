@@ -65,6 +65,24 @@ public class MainActivity extends Activity {
             JSONArray a = new JSONArray(json);
             String cmd = a.getString(0);
             final int id = a.getInt(1);
+            if (cmd.equals("brilho")) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = (float) a.getDouble(2);
+                getWindow().setAttributes(lp);
+                return;
+            }
+            if (cmd.equals("volume")) {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, a.getInt(2) > 0
+                    ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER, 0);
+                return;
+            }
+            if (cmd.equals("android")) {
+                startActivity(new android.content.Intent(a.getString(2).equals("wifi")
+                    ? android.provider.Settings.ACTION_WIFI_SETTINGS
+                    : android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+                return;
+            }
             WebView w = abas.get(id);
             if (cmd.equals("abrir")) {
                 w = new WebView(this);

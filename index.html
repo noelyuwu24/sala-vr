@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 8)</p>
+  <p id="erro">Carregando... (versão apk 10)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -264,7 +264,7 @@ function lerMaos(){
   stMao='Mãos: '+res.landmarks.length;
   cam.updateMatrixWorld();
   maos.forEach((m,i)=>{
-    const l=res.landmarks[i]; m.g.visible=!!l;
+    const l=res.landmarks[i]; m.g.visible=!!l && cfg.maos;
     if(!l){ m.visto=false; const p=miras.get(m); if(p) p.visible=false; if(dono===m) arremessa(); m.pinca=false; m.janela=null; return; }
     const d=(a,b)=>Math.hypot((l[a].x-l[b].x)*w,(l[a].y-l[b].y)*h);
     const palma=Math.max(d(0,9),d(5,17)*1.3), z=.09*f/palma;
@@ -282,8 +282,8 @@ function lerMaos(){
     pos.needsUpdate=true;
     m.pos.copy(m.pts[4].position).add(m.pts[8].position).multiplyScalar(.5);
     const r=d(4,8)/palma;
-    if(!m.pinca && r<.35){ m.pinca=true; if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
-    else if(m.pinca && r>.55){
+    if(!m.pinca && r<cfg.pinca){ m.pinca=true; if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
+    else if(m.pinca && r>cfg.pinca+.2){
       m.pinca=false; m.janela=null;
       if(dono===m) arremessa();
     }
@@ -307,7 +307,7 @@ function arremessa(){
   }
   if(rapidez<.4) return lancar(V());            // só soltar, sem arremesso
   const frente=V(0,0,-1).applyQuaternion(cam.quaternion);
-  melhor.multiplyScalar(FORCA).addScaledVector(frente,rapidez*1.5);
+  melhor.multiplyScalar(cfg.forca).addScaledVector(frente,rapidez*1.5);
   melhor.y+=rapidez;                            // ajuda a fazer o arco
   lancar(melhor);
 }
@@ -326,21 +326,6 @@ function painelCanvas(w,h,pw,ph,pai){
   return m;
 }
 // barra de apps
-const dock=painelCanvas(1.6,.22,1400,192,scene); dock.position.set(0,.9,-.95); dock.rotation.x=-.45;
-const APPS=[['','',''],['G','Google','#3b82f6'],['▶','YouTube','#ef4444'],['☀','Ambiente','#10b981'],['●','Basquete','#f97316'],['✕','Fechar','#64748b'],['◎','Centro','#8b5cf6']];
-let hora='', proxHora=0;
-function desenhaDock(){
-  if(performance.now()<proxHora) return; proxHora=performance.now()+1000;
-  const h=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  if(h===hora) return; hora=h; const d=dock.userData, g=d.g; d.limpa();
-  g.font='600 48px system-ui'; g.fillText(h,100,96);
-  APPS.forEach(([ic,nome,cor],i)=>{
-    if(!i) return; const x=100+i*200;
-    g.fillStyle=cor; g.beginPath(); g.roundRect(x-54,20,108,108,30); g.fill();
-    g.fillStyle='#fff'; g.font='bold 50px system-ui'; g.fillText(ic,x,76);
-    g.font='28px system-ui'; g.fillText(nome,x,158);
-  });
-}
 // teclado
 const LINHAS=['1234567890','qwertyuiop','asdfghjkl.','zxcvbnm-/⌫'];
 const teclado=painelCanvas(1,.5,960,480,scene); teclado.visible=false;
@@ -362,6 +347,7 @@ function tecla(uv){
 }
 function nav(...a){ window.Nav?.postMessage(JSON.stringify(a)); }
 function novaJanela(alt){
+  visaoGeral(false); mostraBiblioteca(false); config.visible=false;
   const g=new THREE.Group(); scene.add(g);
   const desl=(janelas.length%3)*.25;
   g.position.set(desl,.15,-1.8+desl*.3).applyQuaternion(cam.quaternion).add(cam.position); g.lookAt(cam.position);
@@ -427,23 +413,159 @@ setInterval(()=>{
   for(const j of janelas) if(j.quadros[1] && j.tocando && Math.abs(j.tempo[0]-j.tempo[1])>.35)
     comando(j.quadros[1].f,'seekTo',[j.tempo[0],true]);
 },2000);
+// Menu: barra inferior, biblioteca e visão de janelas
+function pintar(m){ const d=m.userData; d.limpa(); return d.g; }
+function caixa(g,x,y,w,h,r,cor){ g.fillStyle=cor; g.beginPath(); g.roundRect(x,y,w,h,r); g.fill(); }
+function escreve(g,t,x,y,tam=30,cor='#fff'){ g.fillStyle=cor; g.font=`600 ${tam}px system-ui`; g.fillText(t,x,y); }
+const APPS=[
+  ['⚙','Ajustes','#3f4a5f','#8793ab','apps',()=>mostraConfig(true)],
+  ['G','Google','#2f7de1','#6aa8ff','apps',()=>abrirNavegador('https://www.google.com')],
+  ['▶','YouTube','#d92b2b','#ff6b5e','apps',()=>abrirNavegador('https://m.youtube.com')],
+  ['W','Wikipédia','#475569','#94a3b8','apps',()=>abrirNavegador('https://pt.m.wikipedia.org')],
+  ['●','Basquete','#e8651a','#ffb04a','jogos',()=>alternaJogo()],
+  ['⌂','Casa','#6d5bd0','#b79cff','lugares',()=>trocaAmbiente(0)],
+  ['≈','Piscina','#0891b2','#5ee0f0','lugares',()=>trocaAmbiente(1)],
+  ['♣','Parque','#15803d','#6fd86f','lugares',()=>trocaAmbiente(2)],
+  ['✿','Jardim','#c0367a','#ff9ac4','lugares',()=>trocaAmbiente(3)],
+  ['◉','Sala real','#334155','#cbd5e1','lugares',()=>trocaAmbiente(4)]];
+const FILTROS=[['todos','Tudo'],['apps','Apps'],['jogos','Jogos'],['lugares','Ambientes']];
+let filtro='todos';
+const lista=()=>APPS.filter(a=>filtro==='todos'||a[4]===filtro);
+const biblioteca=painelCanvas(1.8,1.08,1500,900,scene); biblioteca.position.set(0,1.62,-1.5);
+function desenhaBiblioteca(){
+  const g=pintar(biblioteca); escreve(g,'Biblioteca',870,70,52);
+  FILTROS.forEach(([id,nome],i)=>{
+    const sel=id===filtro; if(sel) caixa(g,30,160+i*100,260,76,38,'#eceef5');
+    escreve(g,nome,160,198+i*100,32,sel?'#14172a':'#fff');
+  });
+  lista().forEach(([ic,nome,c1,c2],i)=>{
+    const x=345+(i%4)*285, y=140+Math.floor(i/4)*250, d=g.createLinearGradient(x,y,x+170,y+170);
+    d.addColorStop(0,c2); d.addColorStop(1,c1); caixa(g,x+55,y,170,170,44,d);
+    escreve(g,ic,x+140,y+88,84); escreve(g,nome,x+140,y+205,30);
+  });
+}
+desenhaBiblioteca();
+function mostraBiblioteca(v){
+  biblioteca.visible=v; if(!v) return;
+  config.visible=false;
+  biblioteca.position.set(0,0,-1.5).applyQuaternion(cam.quaternion).add(cam.position); biblioteca.lookAt(cam.position);
+}
+const dock=painelCanvas(1.15,.2,1200,200,scene); dock.position.set(0,.92,-.95); dock.rotation.x=-.45;
+let hora='', proxHora=0, bateria=null;
+navigator.getBattery?.().then(b=>bateria=b).catch(()=>{});
+function desenhaDock(){
+  if(performance.now()<proxHora) return; proxHora=performance.now()+1000;
+  const h=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(bateria?'   '+Math.round(bateria.level*100)+'%':'');
+  if(h===hora) return; hora=h; const g=pintar(dock);
+  [['▦','Biblioteca'],['❐','Janelas'],['⚙','Ajustes'],['◎','Centro']].forEach(([ic,nome],i)=>{
+    const x=150+i*300; caixa(g,x-48,14,96,96,48,i?'#454b68':'#eceef5');
+    escreve(g,ic,x,64,54,i?'#fff':'#14172a'); escreve(g,nome,x,135,26);
+  });
+  escreve(g,h,600,175,28,'#c9cce0');
+}
+const fecharTudo=painelCanvas(.7,.14,500,100,scene); fecharTudo.visible=false;
+{ const g=pintar(fecharTudo); escreve(g,'Fechar tudo',190,50,40); escreve(g,'✕',430,50,46); }
+let visao=false;
+function visaoGeral(ligar){
+  if(ligar===visao || (ligar && !janelas.length)) return;
+  visao=ligar; fecharTudo.visible=ligar; teclado.visible=false;
+  if(!ligar){ for(const j of janelas) if(j.antes){ j.g.position.copy(j.antes.p); j.g.quaternion.copy(j.antes.q); j.g.scale.copy(j.antes.s); j.antes=null; } return; }
+  mostraBiblioteca(false);
+  const yaw=new THREE.Quaternion().setFromAxisAngle(V(0,1,0),new THREE.Euler().setFromQuaternion(cam.quaternion,'YXZ').y);
+  const em=(x,y)=>V(x,y,-1.9).applyQuaternion(yaw).add(cam.position), cols=Math.min(3,janelas.length);
+  janelas.forEach((j,i)=>{
+    j.antes={p:j.g.position.clone(),q:j.g.quaternion.clone(),s:j.g.scale.clone()};
+    j.g.position.copy(em((i%cols-(cols-1)/2)*1.02,.4-Math.floor(i/cols)*.72)); j.g.lookAt(cam.position); j.g.scale.setScalar(.55);
+  });
+  fecharTudo.position.copy(em(0,-.95)); fecharTudo.lookAt(cam.position);
+}
+const alvos=()=>[dock,biblioteca,config,fecharTudo,teclado,...janelas.flatMap(j=>[j.barra,j.tela])].filter(o=>o.visible);
+function tocaMenu(h){
+  const o=h.object, u=h.uv;
+  if(o===dock){
+    const i=Math.floor(u.x*4);
+    if(i===2){ mostraConfig(!config.visible); return true; }
+    config.visible=false;
+    if(i===0){ visaoGeral(false); mostraBiblioteca(!biblioteca.visible); }
+    else if(i===1) visaoGeral(!visao);
+    else{ visaoGeral(false); mostraBiblioteca(false); zerar=true; biblioteca.visible=true; biblioteca.position.set(0,1.62,-1.5); biblioteca.rotation.set(0,0,0); }
+    return true;
+  }
+  if(o===biblioteca){
+    const x=u.x*1500, y=(1-u.y)*900;
+    if(x<310){ const f=FILTROS[Math.floor((y-148)/100)]; if(f){ filtro=f[0]; desenhaBiblioteca(); } return true; }
+    const c=Math.floor((x-345)/285), l=Math.floor((y-140)/250), a=c>=0&&c<4&&l>=0?lista()[l*4+c]:null;
+    if(a){ biblioteca.visible=false; a[5](); }
+    return true;
+  }
+  if(o===config){ tocaConfig(u); return true; }
+  if(o===fecharTudo){ if(u.x<.75) [...janelas].forEach(fechar); visaoGeral(false); return true; }
+  if(visao){
+    const j=janelas.find(j=>j.g===o.parent);
+    if(j){ visaoGeral(false); trazer(j.chave); }
+    return true;
+  }
+  return false;
+}
+// Configurações
+const cfg={qualidade:1.1,fps:60,ipd:64,brilho:1,maos:true,pinca:.35,forca:4.5};
+try{ Object.assign(cfg,JSON.parse(localStorage.cfg||'{}')); }catch{}
+const ciclo=(chave,valores)=>{ cfg[chave]=valores[(valores.indexOf(cfg[chave])+1)%valores.length]; };
+function aplica(){
+  renderer.setPixelRatio(cfg.qualidade); renderer.setSize(innerWidth,innerHeight);
+  nav('brilho',0,cfg.brilho);
+  try{ localStorage.cfg=JSON.stringify(cfg); }catch{}
+}
+const nomeDe=(v,m)=>m[v]??v;
+const SECOES=[
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Sobre','Home VR 10']]],
+ ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
+ ['Tela',()=>[
+   ['Qualidade',nomeDe(cfg.qualidade,{0.8:'Leve',1.1:'Média',1.5:'Alta'}),()=>ciclo('qualidade',[.8,1.1,1.5])],
+   ['Quadros por segundo',cfg.fps,()=>ciclo('fps',[30,60,120])],
+   ['Brilho',Math.round(cfg.brilho*100)+'%',()=>ciclo('brilho',[.4,.6,.8,1])],
+   ['Distância entre os olhos',cfg.ipd+' mm',()=>ciclo('ipd',[58,61,64,67,70])]]],
+ ['Som',()=>[['Aumentar volume','+',()=>nav('volume',0,1)],['Diminuir volume','−',()=>nav('volume',0,-1)]]],
+ ['Ambiente',()=>[['Lugar',['Casa','Piscina','Parque','Jardim','Sala real'][ambiente],()=>trocaAmbiente(ambiente+1)]]],
+ ['Mãos',()=>[
+   ['Mostrar pontos da mão',cfg.maos?'Sim':'Não',()=>cfg.maos=!cfg.maos],
+   ['Sensibilidade da pinça',nomeDe(cfg.pinca,{0.25:'Baixa',0.35:'Média',0.45:'Alta'}),()=>ciclo('pinca',[.25,.35,.45])],
+   ['Força do arremesso',nomeDe(cfg.forca,{3:'Fraca',4.5:'Média',6:'Forte'}),()=>ciclo('forca',[3,4.5,6])]]]];
+let secao=0;
+const config=painelCanvas(1.7,1.02,1500,900,scene); config.visible=false;
+function desenhaConfig(){
+  const g=pintar(config);
+  escreve(g,'Configurações',200,70,40);
+  SECOES.forEach(([nome],i)=>{
+    const sel=i===secao; if(sel) caixa(g,40,130+i*110,320,86,24,'#eceef5');
+    escreve(g,nome,200,173+i*110,34,sel?'#14172a':'#fff');
+  });
+  escreve(g,SECOES[secao][0],930,70,48);
+  SECOES[secao][1]().forEach(([nome,valor],i)=>{
+    caixa(g,420,130+i*130,1030,112,24,'rgba(255,255,255,.09)');
+    g.textAlign='left'; escreve(g,nome,460,186+i*130,34);
+    g.textAlign='right'; escreve(g,String(valor),1410,186+i*130,34,'#9fc0ff'); g.textAlign='center';
+  });
+}
+function mostraConfig(v){
+  config.visible=v; if(!v) return;
+  visaoGeral(false); biblioteca.visible=false; desenhaConfig();
+  config.position.set(0,0,-1.45).applyQuaternion(cam.quaternion).add(cam.position); config.lookAt(cam.position);
+}
+function tocaConfig(uv){
+  const x=uv.x*1500, y=(1-uv.y)*900;
+  if(x<390){ const i=Math.floor((y-125)/110); if(SECOES[i]) secao=i; }
+  else{ const item=SECOES[secao][1]()[Math.floor((y-130)/130)]; if(item?.[2]){ item[2](); aplica(); } }
+  desenhaConfig();
+}
+aplica();
 const raio=new THREE.Raycaster();
 function tocarUI(m){
   raio.set(cam.position,m.pos.clone().sub(cam.position).normalize());
-  const alvos=[dock,...janelas.flatMap(j=>[j.barra,j.tela])]; if(teclado.visible) alvos.push(teclado);
-  const h=raio.intersectObjects(alvos)[0];
+  const h=raio.intersectObjects(alvos())[0];
   if(!h) return;
   if(h.object===teclado) return tecla(h.uv);
-  if(h.object===dock){
-    const i=Math.floor(h.uv.x*7);
-    if(i===1) abrirNavegador('https://www.google.com');
-    if(i===2) abrirNavegador('https://m.youtube.com');
-    if(i===3) trocaAmbiente(ambiente+1);
-    if(i===4) alternaJogo();
-    if(i===5) [...janelas].forEach(fechar);
-    if(i===6) zerar=true;
-    return;
-  }
+  if(tocaMenu(h)) return;
   const j=janelas.find(j=>j.g===h.object.parent), i=Math.floor(h.uv.x*5);
   if(j.nav) ativa=j;
   if(h.object===j.barra){
@@ -469,7 +591,7 @@ function mira(m){
   let p=miras.get(m);
   if(!p){ p=new THREE.Mesh(new THREE.RingGeometry(.008,.014,20),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false})); p.renderOrder=9; scene.add(p); miras.set(m,p); }
   raio.set(cam.position,m.pos.clone().sub(cam.position).normalize());
-  const h=raio.intersectObjects([dock,...janelas.flatMap(j=>[j.barra,j.tela]),...(teclado.visible?[teclado]:[])])[0];
+  const h=raio.intersectObjects(alvos())[0];
   p.visible=!!h;
   if(h){ p.position.copy(h.point); p.quaternion.copy(cam.quaternion); p.scale.setScalar(h.distance*(m.pinca?.6:1)); }
 }
@@ -535,7 +657,7 @@ renderer.domElement.addEventListener('click',()=>zerar=true);
 
 let estereo=true, antes=0;
 function quadro(t){
-  if(t-antes<15) return;
+  if(t-antes<1000/cfg.fps-2) return;
   const dt=Math.min((t-antes)/1000,.033); antes=t;
   cabeca(); lerMaos(); lerControle(dt); fisica(dt); desenhaPainel(); desenhaDock();
   const w=innerWidth,h=innerHeight, n=estereo?2:1;
@@ -550,7 +672,7 @@ function quadro(t){
   for(let i=0;i<n;i++){
     eye.aspect=w/n/h; eye.updateProjectionMatrix();
     eye.quaternion.copy(cam.quaternion); eye.position.copy(cam.position);
-    if(estereo && !misto) eye.position.add(V(i?.032:-.032,0,0).applyQuaternion(cam.quaternion));
+    if(estereo && !misto) eye.position.add(V((i?1:-1)*cfg.ipd/2000,0,0).applyQuaternion(cam.quaternion));
     renderer.setViewport(i*w/n,0,w/n,h); renderer.setScissor(i*w/n,0,w/n,h);
     renderer.render(scene,eye);
     const c=camadas[i];
@@ -577,7 +699,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 8)';
+$('erro').textContent='Pronto (versão apk 10)';
 </script>
 </body>
 </html>
