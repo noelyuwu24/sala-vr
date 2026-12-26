@@ -13,6 +13,8 @@ h1{margin:0;font-size:2rem}
 button{font:600 1.05rem system-ui;border:0;border-radius:999px;padding:14px 28px;background:#8fb4ff;color:#111527;min-width:240px}
 p{margin:0;max-width:44ch;line-height:1.4}
 #erro{color:#ffb4a8}
+#menu{background:radial-gradient(circle at 50% 0,#4a4f86,#12142a 70%)}
+button{background:#fff;box-shadow:0 8px 24px #0006}
 canvas{position:relative;z-index:1}
 .yt{position:fixed;top:0;height:100%;overflow:hidden;z-index:0}
 .yt iframe{width:640px;height:360px;border:0}
@@ -26,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 5)</p>
+  <p id="erro">Carregando... (versão apk 6)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -48,7 +50,7 @@ import {CSS3DRenderer,CSS3DObject} from 'https://cdn.jsdelivr.net/npm/three@0.16
 const $ = id => document.getElementById(id);
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const renderer = new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.1));
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2a2f4a);
@@ -115,15 +117,25 @@ for(const [x,z,sx,sz] of [[0,-6,12,.7],[-6,0,.7,12],[6,0,.7,12]]) peca(jardim,ge
 arvore(jardim,-4,-4); arvore(jardim,4,-4);
 const ambientes=[[casa,0x2a2f4a],[piscina,0x8fd3ff],[parque,0xa9d8f5],[jardim,0xffd9b8]];
 scene.add(piscina,parque,jardim);
+const degrade=(a,b)=>textura(4,256,g=>{ const d=g.createLinearGradient(0,0,0,256); d.addColorStop(0,a); d.addColorStop(.55,b); g.fillStyle=d; g.fillRect(0,0,4,256); });
+const ceus=[['#1b1f3a','#4b4f7a'],['#2f7fe0','#cdeeff'],['#4f93d8','#e3f3ff'],['#7a6ac8','#ffd2b0']].map(c=>degrade(...c));
+const domo=new THREE.Mesh(new THREE.SphereGeometry(30,24,12),new THREE.MeshBasicMaterial({side:THREE.BackSide})); scene.add(domo);
+let real=null;
 let ambiente=0;
 function trocaAmbiente(n){
-  ambiente=n%ambientes.length;
+  ambiente=n%(ambientes.length+1);   // o último é a realidade mista
   ambientes.forEach(([g],i)=>g.visible=i===ambiente);
-  scene.background.set(ambientes[ambiente][1]);
+  const misto=ambiente===ambientes.length;
+  domo.visible=!misto;
+  if(misto){
+    if(!real){ real=new THREE.VideoTexture($('video')); real.colorSpace=THREE.SRGBColorSpace; }
+    scene.background=real;
+  }else{ scene.background=null; domo.material.map=ceus[ambiente]; domo.material.needsUpdate=true; }
   try{ localStorage.ambiente=ambiente; }catch{}
 }
 let salvo=0; try{ salvo=+localStorage.ambiente||0; }catch{}
 trocaAmbiente(salvo);
+const inicioJogo=scene.children.length;
 // Suporte da bola
 box(.08,1,.08,0x222536,.3,.5,-.5); box(.25,.04,.25,0x222536,.3,1.02,-.5);
 // Cesta
@@ -151,11 +163,11 @@ for(const rot of [[0,0],[Math.PI/2,0],[0,Math.PI/2]])
 const vel=V(); let dono=null, solta=false, parada=0, historia=[];
 function reset(){ bola.position.set(.3,1.16,-.5); vel.set(0,0,0); solta=false; dono=null; }
 reset();
-function pegar(quem){ dono=quem; solta=false; historia=[]; vel.set(0,0,0); }
+function pegar(quem){ if(!jogo.visible) return; dono=quem; solta=false; historia=[]; vel.set(0,0,0); }
 function lancar(v){ dono=null; solta=true; parada=0; vel.copy(v).clampLength(0,8); }
 
 function fisica(dt){
-  if(!solta) return;
+  if(!solta || !jogo.visible) return;
   const p=bola.position, antes=p.y;
   vel.y-=9.8*dt; p.addScaledVector(vel,dt);
   if(p.y<R){ p.y=R; vel.y=Math.abs(vel.y)*.7; vel.x*=.97; vel.z*=.97; }
@@ -167,12 +179,16 @@ function fisica(dt){
   if(antes>=ARO.y && p.y<ARO.y && Math.hypot(p.x-ARO.x,p.z-ARO.z)<R_ARO-.04){ pontos++; navigator.vibrate?.(200); }
   parada+=dt; if(parada>5) reset();
 }
+const jogo=new THREE.Group(); jogo.add(...scene.children.slice(inicioJogo)); scene.add(jogo); jogo.visible=false;
+function alternaJogo(){ jogo.visible=!jogo.visible; reset(); }
 // Mãos
 const video=$('video'); let detector=null, ultimoFrame=-1, ultimaDet=0;
 const maos=[0,1].map(i=>{
   const g=new THREE.Group(); scene.add(g); g.visible=false;
-  const pts=Array.from({length:21},()=>add(new THREE.SphereGeometry(.012,8,6),i?0x9effd0:0xbcd2ff,0,0,0,g));
-  return {g,pts,pinca:false,pos:V()};
+  const osso=new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(126),3)),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.8}));
+  osso.frustumCulled=false; g.add(osso);
+  const pts=Array.from({length:21},()=>add(new THREE.SphereGeometry(.008,8,6),i?0x9effd0:0xbcd2ff,0,0,0,g));
+  return {g,pts,osso,visto:false,pinca:false,pos:V()};
 });
 async function iniciaMaos(){
   try{
@@ -189,7 +205,7 @@ async function iniciaMaos(){
   }catch(e){ stMao='Mãos: erro '+(e.name||'')+' '+String(e.message||'').slice(0,24); }
 }
 function lerMaos(){
-  if(!detector || video.currentTime===ultimoFrame || performance.now()-ultimaDet<45) return;
+  if(!detector || video.currentTime===ultimoFrame || performance.now()-ultimaDet<(maos.some(m=>m.visto)?60:180)) return;
   ultimaDet=performance.now();
   ultimoFrame=video.currentTime;
   const res=detector.detectForVideo(video,performance.now());
@@ -198,16 +214,22 @@ function lerMaos(){
   cam.updateMatrixWorld();
   maos.forEach((m,i)=>{
     const l=res.landmarks[i]; m.g.visible=!!l;
-    if(!l){ if(dono===m) arremessa(); m.pinca=false; m.janela=null; return; }
+    if(!l){ m.visto=false; if(dono===m) arremessa(); m.pinca=false; m.janela=null; return; }
     const d=(a,b)=>Math.hypot((l[a].x-l[b].x)*w,(l[a].y-l[b].y)*h);
     const palma=Math.max(d(0,9),d(5,17)*1.3), z=.09*f/palma;
     l.forEach((q,j)=>{
       const zq=z+q.z*w*z/f;
-      m.pts[j].position.set((q.x-.5)*w*zq/f,-(q.y-.5)*h*zq/f,-zq).applyMatrix4(cam.matrixWorld);
+      const alvo=V((q.x-.5)*w*zq/f,-(q.y-.5)*h*zq/f,-zq).applyMatrix4(cam.matrixWorld);
+      if(m.visto) m.pts[j].position.lerp(alvo,.65); else m.pts[j].position.copy(alvo);
     });
+    m.visto=true;
+    const pos=m.osso.geometry.attributes.position;
+    [0,1,1,2,2,3,3,4,0,5,5,6,6,7,7,8,5,9,9,10,10,11,11,12,9,13,13,14,14,15,15,16,13,17,0,17,17,18,18,19,19,20]
+      .forEach((p,n)=>{ const v=m.pts[p].position; pos.setXYZ(n,v.x,v.y,v.z); });
+    pos.needsUpdate=true;
     m.pos.copy(m.pts[4].position).add(m.pts[8].position).multiplyScalar(.5);
     const r=d(4,8)/palma;
-    if(!m.pinca && r<.35){ m.pinca=true; if(m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
+    if(!m.pinca && r<.35){ m.pinca=true; if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
     else if(m.pinca && r>.55){
       m.pinca=false; m.janela=null;
       if(dono===m) arremessa();
@@ -245,18 +267,26 @@ const janelas=[]; let seq=0, ativa=null, texto='';
 function painelCanvas(w,h,pw,ph,pai){
   const c=document.createElement('canvas'); c.width=pw; c.height=ph;
   const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex})); pai.add(m);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,transparent:true})); pai.add(m);
   const g=c.getContext('2d');
-  m.userData={g,tex,limpa(){ g.fillStyle='#14172a'; g.fillRect(0,0,pw,ph); g.fillStyle='#fff'; g.font='40px system-ui'; g.textAlign='center'; g.textBaseline='middle'; tex.needsUpdate=true; }};
+  m.userData={g,tex,limpa(){ g.clearRect(0,0,pw,ph); g.fillStyle='rgba(34,38,56,.92)'; g.beginPath(); g.roundRect(0,0,pw,ph,Math.min(ph/2,56)); g.fill(); g.fillStyle='#fff'; g.font='40px system-ui'; g.textAlign='center'; g.textBaseline='middle'; tex.needsUpdate=true; }};
   return m;
 }
 // barra de apps
-const dock=painelCanvas(1.5,.16,1200,120,scene); dock.position.set(0,.9,-.95); dock.rotation.x=-.45;
-let hora='';
+const dock=painelCanvas(1.6,.22,1400,192,scene); dock.position.set(0,.9,-.95); dock.rotation.x=-.45;
+const APPS=[['','',''],['G','Google','#3b82f6'],['▶','YouTube','#ef4444'],['☀','Ambiente','#10b981'],['●','Basquete','#f97316'],['✕','Fechar','#64748b'],['◎','Centro','#8b5cf6']];
+let hora='', proxHora=0;
 function desenhaDock(){
+  if(performance.now()<proxHora) return; proxHora=performance.now()+1000;
   const h=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  if(h===hora) return; hora=h; const d=dock.userData; d.limpa();
-  [h,'Google','YouTube','Ambiente','Fechar tudo','Centralizar'].forEach((t,i)=>d.g.fillText(t,100+i*200,60,190));
+  if(h===hora) return; hora=h; const d=dock.userData, g=d.g; d.limpa();
+  g.font='600 48px system-ui'; g.fillText(h,100,96);
+  APPS.forEach(([ic,nome,cor],i)=>{
+    if(!i) return; const x=100+i*200;
+    g.fillStyle=cor; g.beginPath(); g.arc(x,74,52,0,7); g.fill();
+    g.fillStyle='#fff'; g.font='bold 50px system-ui'; g.fillText(ic,x,76);
+    g.font='28px system-ui'; g.fillText(nome,x,158);
+  });
 }
 // teclado
 const LINHAS=['1234567890','qwertyuiop','asdfghjkl.','zxcvbnm-/⌫'];
@@ -315,7 +345,7 @@ if(window.Nav) Nav.onmessage=e=>{
     return;
   }
   const img=new Image();
-  img.onload=()=>{ j.tela.userData.g.drawImage(img,0,0); j.tela.userData.tex.needsUpdate=true; setTimeout(()=>{ if(janelas.includes(j)) nav('foto',id); },j===ativa?180:1200); };
+  img.onload=()=>{ j.tela.userData.g.drawImage(img,0,0); j.tela.userData.tex.needsUpdate=true; setTimeout(()=>{ if(janelas.includes(j)) nav('foto',id); },j===ativa?300:2000); };
   img.src='data:image/jpeg;base64,'+dado;
 };
 function fechar(j){
@@ -343,12 +373,13 @@ function tocarUI(m){
   if(!h) return;
   if(h.object===teclado) return tecla(h.uv);
   if(h.object===dock){
-    const i=Math.floor(h.uv.x*6);
-    if(i===3) trocaAmbiente(ambiente+1);
+    const i=Math.floor(h.uv.x*7);
     if(i===1) abrirNavegador('https://www.google.com');
     if(i===2) abrirNavegador('https://m.youtube.com');
-    if(i===4) [...janelas].forEach(fechar);
-    if(i===5) zerar=true;
+    if(i===3) trocaAmbiente(ambiente+1);
+    if(i===4) alternaJogo();
+    if(i===5) [...janelas].forEach(fechar);
+    if(i===6) zerar=true;
     return;
   }
   const j=janelas.find(j=>j.g===h.object.parent), i=Math.floor(h.uv.x*5);
@@ -468,7 +499,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 5)';
+$('erro').textContent='Pronto (versão apk 6)';
 </script>
 </body>
 </html>
