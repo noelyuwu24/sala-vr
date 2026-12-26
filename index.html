@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 7)</p>
+  <p id="erro">Carregando... (versão apk 8)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -270,7 +270,9 @@ function lerMaos(){
     const palma=Math.max(d(0,9),d(5,17)*1.3), z=.09*f/palma;
     l.forEach((q,j)=>{
       const zq=z+q.z*w*z/f;
-      const alvo=V((q.x-.5)*w*zq/f,-(q.y-.5)*h*zq/f,-zq).applyMatrix4(poseFoto);
+      const misto=ambiente===ambientes.length;
+      const ft=misto ? h*real.repeat.y/2/Math.tan(THREE.MathUtils.degToRad(cam.fov/2)) : f;
+      const alvo=V((q.x-.5)*w*zq/ft,-(q.y-.5)*h*zq/ft,-zq).applyMatrix4(misto?cam.matrixWorld:poseFoto);
       if(m.visto) m.pts[j].position.lerp(alvo,.65); else m.pts[j].position.copy(alvo);
     });
     m.visto=true;
@@ -367,8 +369,16 @@ function novaJanela(alt){
   const j={g,barra,quadros:[],tempo:[0,0],tocando:true}; janelas.push(j); return j;
 }
 function barraTexto(j,itens){ const d=j.barra.userData; d.limpa(); itens.forEach((t,i)=>d.g.fillText(t,100+i*200,50)); }
+function trazer(chave){
+  const j=janelas.find(j=>j.chave===chave);
+  if(!j) return false;
+  j.g.position.set(0,.15,-1.7).applyQuaternion(cam.quaternion).add(cam.position); j.g.lookAt(cam.position);
+  if(j.nav) ativa=j;
+  return true;
+}
 function abrirNavegador(url){
-  const j=novaJanela(1); j.nav=++seq; ativa=j;
+  if(trazer(url)) return;
+  const j=novaJanela(1); j.chave=url; j.nav=++seq; ativa=j;
   barraTexto(j,['voltar','teclado','mover','rolar','✕']);
   j.tela=painelCanvas(1.6,1,640,400,j.g); j.tela.userData.limpa();
   j.tela.userData.g.fillText(window.Nav?'Carregando...':'O navegador só funciona no APK',320,200);
@@ -376,7 +386,8 @@ function abrirNavegador(url){
 }
 const comando=(f,func,args=[])=>f.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}),'*');
 function abrirVideo(id){
-  const j=novaJanela(.9); barraTexto(j,['pausar','','mover','','✕']);
+  if(trazer('v:'+id)) return;
+  const j=novaJanela(.9); j.chave='v:'+id; barraTexto(j,['pausar','','mover','','✕']);
   j.tela=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.9),new THREE.MeshBasicMaterial({color:0,opacity:0,blending:THREE.NoBlending}));
   j.g.add(j.tela);
   camadas.slice(0,estereo?2:1).forEach((c,i)=>{
@@ -529,11 +540,17 @@ function quadro(t){
   cabeca(); lerMaos(); lerControle(dt); fisica(dt); desenhaPainel(); desenhaDock();
   const w=innerWidth,h=innerHeight, n=estereo?2:1;
   renderer.setScissorTest(true);
+  const misto=ambiente===ambientes.length;
+  if(misto && video.videoWidth){
+    const tela=w/n/h, foto=video.videoWidth/video.videoHeight;
+    real.repeat.set(Math.min(1,tela/foto),Math.min(1,foto/tela));
+    real.offset.set((1-real.repeat.x)/2,(1-real.repeat.y)/2);
+  }
   cam.updateMatrixWorld();
   for(let i=0;i<n;i++){
     eye.aspect=w/n/h; eye.updateProjectionMatrix();
     eye.quaternion.copy(cam.quaternion); eye.position.copy(cam.position);
-    if(estereo) eye.position.add(V(i?.032:-.032,0,0).applyQuaternion(cam.quaternion));
+    if(estereo && !misto) eye.position.add(V(i?.032:-.032,0,0).applyQuaternion(cam.quaternion));
     renderer.setViewport(i*w/n,0,w/n,h); renderer.setScissor(i*w/n,0,w/n,h);
     renderer.render(scene,eye);
     const c=camadas[i];
@@ -560,7 +577,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 7)';
+$('erro').textContent='Pronto (versão apk 8)';
 </script>
 </body>
 </html>
