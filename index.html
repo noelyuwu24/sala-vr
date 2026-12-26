@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 6)</p>
+  <p id="erro">Carregando... (versão apk 7)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -190,36 +190,87 @@ const maos=[0,1].map(i=>{
   const pts=Array.from({length:21},()=>add(new THREE.SphereGeometry(.008,8,6),i?0x9effd0:0xbcd2ff,0,0,0,g));
   return {g,pts,osso,visto:false,pinca:false,pos:V()};
 });
+let operario=null, ocupado=false, novoRes=null, custo=30;
+const poseFoto=new THREE.Matrix4();
+const MODELO='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const CODIGO=`let d;
+onmessage=async e=>{
+  const m=e.data;
+  try{
+    if(m.base){
+      self.exports={}; self.module={exports:self.exports};
+      (0,eval)(await (await fetch(m.base+'/vision_bundle.cjs')).text());
+      const api=self.module.exports, fs=await api.FilesetResolver.forVisionTasks(m.base+'/wasm');
+      const criar=delegate=>api.HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:m.modelo,delegate},runningMode:'VIDEO',numHands:2});
+      d=await criar('GPU').catch(()=>criar('CPU'));
+      postMessage({pronto:true});
+    }else{
+      const i=performance.now(), r=d.detectForVideo(m.foto,m.t); m.foto.close();
+      postMessage({landmarks:r.landmarks,custo:performance.now()-i});
+    }
+  }catch(x){ postMessage({erro:String(x.message||x)}); }
+};`;
+function iniciaOperario(base){
+  return new Promise((ok,falha)=>{
+    const w=new Worker(URL.createObjectURL(new Blob([CODIGO],{type:'text/javascript'})));
+    const desiste=()=>{ w.terminate(); operario=null; ocupado=false; falha(); };
+    const limite=setTimeout(desiste,20000);
+    w.onerror=desiste;
+    w.onmessage=e=>{
+      const r=e.data;
+      if(r.pronto){ clearTimeout(limite); operario=w; ok(); }
+      else if(r.erro){ clearTimeout(limite); const jaRodava=operario; desiste(); if(jaRodava) detectorLocal(base); }
+      else{ novoRes=r; custo=r.custo; ocupado=false; }
+    };
+    w.postMessage({base,modelo:MODELO});
+  });
+}
+async function detectorLocal(base){
+  detector=null;
+  const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
+  const fs=await FilesetResolver.forVisionTasks(base+'/wasm');
+  const criar=delegate=>HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:MODELO,delegate},runningMode:'VIDEO',numHands:2});
+  detector=await criar('GPU').catch(()=>criar('CPU'));
+}
 async function iniciaMaos(){
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:480},height:{ideal:360},frameRate:{ideal:30}}});
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:320},height:{ideal:240},frameRate:{ideal:30}}});
     video.srcObject=stream; await video.play();
     const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-    const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
-    const fs=await FilesetResolver.forVisionTasks(base+'/wasm');
-    const criar=delegate=>HandLandmarker.createFromOptions(fs,{
-      baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate},
-      runningMode:'VIDEO',numHands:2});
-    detector=await criar('GPU').catch(()=>criar('CPU'));
+    await iniciaOperario(base).catch(()=>detectorLocal(base));
     stMao='Mãos: 0';
   }catch(e){ stMao='Mãos: erro '+(e.name||'')+' '+String(e.message||'').slice(0,24); }
 }
 function lerMaos(){
-  if(!detector || video.currentTime===ultimoFrame || performance.now()-ultimaDet<(maos.some(m=>m.visto)?60:180)) return;
-  ultimaDet=performance.now();
-  ultimoFrame=video.currentTime;
-  const res=detector.detectForVideo(video,performance.now());
+  const agora=performance.now();
+  const intervalo=maos.some(m=>m.visto)?Math.max(50,custo*1.3):150;
+  const pode=video.currentTime!==ultimoFrame && agora-ultimaDet>=intervalo;
+  let res;
+  if(operario){
+    if(pode && !ocupado){
+      ocupado=true; ultimaDet=agora; ultimoFrame=video.currentTime;
+      cam.updateMatrixWorld(); const pose=cam.matrixWorld.clone();
+      createImageBitmap(video).then(foto=>{ poseFoto.copy(pose); operario?.postMessage({foto,t:agora},[foto]); }).catch(()=>ocupado=false);
+    }
+    if(!novoRes) return;
+    res=novoRes; novoRes=null;
+  }else{
+    if(!detector || !pode || agora-ultimaDet<Math.max(80,custo*2.5)) return;
+    ultimaDet=agora; ultimoFrame=video.currentTime;
+    cam.updateMatrixWorld(); poseFoto.copy(cam.matrixWorld);
+    res=detector.detectForVideo(video,agora); custo=performance.now()-agora;
+  }
   const w=video.videoWidth,h=video.videoHeight, f=(w/2)/Math.tan(THREE.MathUtils.degToRad(33));
   stMao='Mãos: '+res.landmarks.length;
   cam.updateMatrixWorld();
   maos.forEach((m,i)=>{
     const l=res.landmarks[i]; m.g.visible=!!l;
-    if(!l){ m.visto=false; if(dono===m) arremessa(); m.pinca=false; m.janela=null; return; }
+    if(!l){ m.visto=false; const p=miras.get(m); if(p) p.visible=false; if(dono===m) arremessa(); m.pinca=false; m.janela=null; return; }
     const d=(a,b)=>Math.hypot((l[a].x-l[b].x)*w,(l[a].y-l[b].y)*h);
     const palma=Math.max(d(0,9),d(5,17)*1.3), z=.09*f/palma;
     l.forEach((q,j)=>{
       const zq=z+q.z*w*z/f;
-      const alvo=V((q.x-.5)*w*zq/f,-(q.y-.5)*h*zq/f,-zq).applyMatrix4(cam.matrixWorld);
+      const alvo=V((q.x-.5)*w*zq/f,-(q.y-.5)*h*zq/f,-zq).applyMatrix4(poseFoto);
       if(m.visto) m.pts[j].position.lerp(alvo,.65); else m.pts[j].position.copy(alvo);
     });
     m.visto=true;
@@ -234,7 +285,7 @@ function lerMaos(){
       m.pinca=false; m.janela=null;
       if(dono===m) arremessa();
     }
-    arrastar(m);
+    arrastar(m); mira(m);
     if(dono===m){
       bola.position.copy(m.pos);
       const t=performance.now()/1000; historia.push({t,p:m.pos.clone()});
@@ -283,7 +334,7 @@ function desenhaDock(){
   g.font='600 48px system-ui'; g.fillText(h,100,96);
   APPS.forEach(([ic,nome,cor],i)=>{
     if(!i) return; const x=100+i*200;
-    g.fillStyle=cor; g.beginPath(); g.arc(x,74,52,0,7); g.fill();
+    g.fillStyle=cor; g.beginPath(); g.roundRect(x-54,20,108,108,30); g.fill();
     g.fillStyle='#fff'; g.font='bold 50px system-ui'; g.fillText(ic,x,76);
     g.font='28px system-ui'; g.fillText(nome,x,158);
   });
@@ -312,7 +363,7 @@ function novaJanela(alt){
   const g=new THREE.Group(); scene.add(g);
   const desl=(janelas.length%3)*.25;
   g.position.set(desl,.15,-1.8+desl*.3).applyQuaternion(cam.quaternion).add(cam.position); g.lookAt(cam.position);
-  const barra=painelCanvas(1.6,.16,1000,100,g); barra.position.y=alt/2+.09;
+  const barra=painelCanvas(1.6,.16,1000,100,g); barra.position.y=-(alt/2+.1);
   const j={g,barra,quadros:[],tempo:[0,0],tocando:true}; janelas.push(j); return j;
 }
 function barraTexto(j,itens){ const d=j.barra.userData; d.limpa(); itens.forEach((t,i)=>d.g.fillText(t,100+i*200,50)); }
@@ -402,6 +453,15 @@ function tocarUI(m){
     Object.assign(outra.janela,{par:m,abertura:outra.pos.distanceTo(m.pos),escala:j.g.scale.x});
   } else m.janela={j,dist:h.distance,mao:m.pos.distanceTo(cam.position),desvio:j.g.position.clone().sub(h.point)};
 }
+const miras=new Map();
+function mira(m){
+  let p=miras.get(m);
+  if(!p){ p=new THREE.Mesh(new THREE.RingGeometry(.008,.014,20),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false})); p.renderOrder=9; scene.add(p); miras.set(m,p); }
+  raio.set(cam.position,m.pos.clone().sub(cam.position).normalize());
+  const h=raio.intersectObjects([dock,...janelas.flatMap(j=>[j.barra,j.tela]),...(teclado.visible?[teclado]:[])])[0];
+  p.visible=!!h;
+  if(h){ p.position.copy(h.point); p.quaternion.copy(cam.quaternion); p.scale.setScalar(h.distance*(m.pinca?.6:1)); }
+}
 function arrastar(m){
   const a=m.janela; if(!a || a.segunda) return;
   if(a.par?.janela){
@@ -464,6 +524,7 @@ renderer.domElement.addEventListener('click',()=>zerar=true);
 
 let estereo=true, antes=0;
 function quadro(t){
+  if(t-antes<15) return;
   const dt=Math.min((t-antes)/1000,.033); antes=t;
   cabeca(); lerMaos(); lerControle(dt); fisica(dt); desenhaPainel(); desenhaDock();
   const w=innerWidth,h=innerHeight, n=estereo?2:1;
@@ -499,7 +560,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 6)';
+$('erro').textContent='Pronto (versão apk 7)';
 </script>
 </body>
 </html>
