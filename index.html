@@ -21,7 +21,7 @@ p{margin:0;max-width:44ch;line-height:1.4}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 1)</p>
+  <p id="erro">Carregando... (versão apk 2)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -105,7 +105,7 @@ const vel=V(); let dono=null, solta=false, parada=0, historia=[];
 function reset(){ bola.position.set(.3,1.16,-.5); vel.set(0,0,0); solta=false; dono=null; }
 reset();
 function pegar(quem){ dono=quem; solta=false; historia=[]; vel.set(0,0,0); }
-function lancar(v){ dono=null; solta=true; parada=0; vel.copy(v).clampLength(0,7); }
+function lancar(v){ dono=null; solta=true; parada=0; vel.copy(v).clampLength(0,8); }
 
 function fisica(dt){
   if(!solta) return;
@@ -150,7 +150,7 @@ function lerMaos(){
   cam.updateMatrixWorld();
   maos.forEach((m,i)=>{
     const l=res.landmarks[i]; m.g.visible=!!l;
-    if(!l){ if(dono===m) lancar(V()); m.pinca=false; return; }
+    if(!l){ if(dono===m) arremessa(); m.pinca=false; return; }
     const d=(a,b)=>Math.hypot((l[a].x-l[b].x)*w,(l[a].y-l[b].y)*h);
     const palma=Math.max(d(0,9),d(5,17)*1.3), z=.09*f/palma;
     l.forEach((q,j)=>{
@@ -162,17 +162,30 @@ function lerMaos(){
     if(!m.pinca && r<.35){ m.pinca=true; if(m.pos.distanceTo(bola.position)<.25) pegar(m); }
     else if(m.pinca && r>.55){
       m.pinca=false;
-      if(dono===m){
-        const a=historia[0], b=historia[historia.length-1];
-        lancar(a&&b&&b.t>a.t ? b.p.clone().sub(a.p).multiplyScalar(1.8/(b.t-a.t)) : V());
-      }
+      if(dono===m) arremessa();
     }
     if(dono===m){
       bola.position.copy(m.pos);
       const t=performance.now()/1000; historia.push({t,p:m.pos.clone()});
-      while(t-historia[0].t>.25) historia.shift();
+      while(t-historia[0].t>.4) historia.shift();
     }
   });
+}
+// Arremesso com a mão: usa o trecho mais rápido do movimento
+const FORCA=3;
+function arremessa(){
+  let melhor=V(), rapidez=0;
+  for(let i=0;i<historia.length;i++) for(let j=i+1;j<historia.length;j++){
+    const dt=historia[j].t-historia[i].t;
+    if(dt<.06 || dt>.16) continue;
+    const v=historia[j].p.clone().sub(historia[i].p).divideScalar(dt);
+    if(v.length()>rapidez){ rapidez=v.length(); melhor=v; }
+  }
+  if(rapidez<.4) return lancar(V());            // só soltar, sem arremesso
+  const frente=V(0,0,-1).applyQuaternion(cam.quaternion);
+  melhor.multiplyScalar(FORCA).addScaledVector(frente,rapidez*1.5);
+  melhor.y+=rapidez;                            // ajuda a fazer o arco
+  lancar(melhor);
 }
 // Joy-Con
 let segurando=0, apertado=false;
@@ -255,7 +268,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 1)';
+$('erro').textContent='Pronto (versão apk 2)';
 </script>
 </body>
 </html>
