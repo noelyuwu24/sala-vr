@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 10)</p>
+  <p id="erro">Carregando... (versão apk 11)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -188,20 +188,22 @@ const maos=[0,1].map(i=>{
   const osso=new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(126),3)),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.8}));
   osso.frustumCulled=false; g.add(osso);
   const pts=Array.from({length:21},()=>add(new THREE.SphereGeometry(.008,8,6),i?0x9effd0:0xbcd2ff,0,0,0,g));
-  return {g,pts,osso,visto:false,pinca:false,pos:V()};
+  return {g,pts,osso,alvo:[],visto:false,pinca:false,pos:V()};
 });
 let operario=null, ocupado=false, novoRes=null, custo=30;
 const poseFoto=new THREE.Matrix4();
 const MODELO='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-const CODIGO=`let d;
+const CODIGO=`let d, mudando=false;
 onmessage=async e=>{
   const m=e.data;
   try{
+    if(m.opcao){ mudando=true; await d.setOptions({numHands:m.opcao}); mudando=false; return; }
+    if(m.foto && mudando){ m.foto.close(); postMessage({landmarks:[],custo:30}); return; }
     if(m.base){
       self.exports={}; self.module={exports:self.exports};
       (0,eval)(await (await fetch(m.base+'/vision_bundle.cjs')).text());
       const api=self.module.exports, fs=await api.FilesetResolver.forVisionTasks(m.base+'/wasm');
-      const criar=delegate=>api.HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:m.modelo,delegate},runningMode:'VIDEO',numHands:2});
+      const criar=delegate=>api.HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:m.modelo,delegate},runningMode:'VIDEO',numHands:m.n});
       d=await criar('GPU').catch(()=>criar('CPU'));
       postMessage({pronto:true});
     }else{
@@ -222,14 +224,14 @@ function iniciaOperario(base){
       else if(r.erro){ clearTimeout(limite); const jaRodava=operario; desiste(); if(jaRodava) detectorLocal(base); }
       else{ novoRes=r; custo=r.custo; ocupado=false; }
     };
-    w.postMessage({base,modelo:MODELO});
+    w.postMessage({base,modelo:MODELO,n:cfg.duas?2:1});
   });
 }
 async function detectorLocal(base){
   detector=null;
   const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
   const fs=await FilesetResolver.forVisionTasks(base+'/wasm');
-  const criar=delegate=>HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:MODELO,delegate},runningMode:'VIDEO',numHands:2});
+  const criar=delegate=>HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:MODELO,delegate},runningMode:'VIDEO',numHands:cfg.duas?2:1});
   detector=await criar('GPU').catch(()=>criar('CPU'));
 }
 async function iniciaMaos(){
@@ -243,7 +245,7 @@ async function iniciaMaos(){
 }
 function lerMaos(){
   const agora=performance.now();
-  const intervalo=maos.some(m=>m.visto)?Math.max(50,custo*1.3):150;
+  const intervalo=maos.some(m=>m.visto)?Math.max(33,custo):100;
   const pode=video.currentTime!==ultimoFrame && agora-ultimaDet>=intervalo;
   let res;
   if(operario){
@@ -273,14 +275,10 @@ function lerMaos(){
       const misto=ambiente===ambientes.length;
       const ft=misto ? h*real.repeat.y/2/Math.tan(THREE.MathUtils.degToRad(cam.fov/2)) : f;
       const alvo=V((q.x-.5)*w*zq/ft,-(q.y-.5)*h*zq/ft,-zq).applyMatrix4(misto?cam.matrixWorld:poseFoto);
-      if(m.visto) m.pts[j].position.lerp(alvo,.65); else m.pts[j].position.copy(alvo);
+      m.alvo[j]=alvo; if(!m.visto) m.pts[j].position.copy(alvo);
     });
     m.visto=true;
-    const pos=m.osso.geometry.attributes.position;
-    [0,1,1,2,2,3,3,4,0,5,5,6,6,7,7,8,5,9,9,10,10,11,11,12,9,13,13,14,14,15,15,16,13,17,0,17,17,18,18,19,19,20]
-      .forEach((p,n)=>{ const v=m.pts[p].position; pos.setXYZ(n,v.x,v.y,v.z); });
-    pos.needsUpdate=true;
-    m.pos.copy(m.pts[4].position).add(m.pts[8].position).multiplyScalar(.5);
+    m.pos.copy(m.alvo[4]).add(m.alvo[8]).multiplyScalar(.5);
     const r=d(4,8)/palma;
     if(!m.pinca && r<cfg.pinca){ m.pinca=true; if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
     else if(m.pinca && r>cfg.pinca+.2){
@@ -289,7 +287,6 @@ function lerMaos(){
     }
     arrastar(m); mira(m);
     if(dono===m){
-      bola.position.copy(m.pos);
       const t=performance.now()/1000; historia.push({t,p:m.pos.clone()});
       while(t-historia[0].t>.4) historia.shift();
     }
@@ -508,17 +505,19 @@ function tocaMenu(h){
   return false;
 }
 // Configurações
-const cfg={qualidade:1.1,fps:60,ipd:64,brilho:1,maos:true,pinca:.35,forca:4.5};
+const cfg={duas:false,qualidade:1.1,fps:60,ipd:64,brilho:1,maos:true,pinca:.35,forca:4.5};
 try{ Object.assign(cfg,JSON.parse(localStorage.cfg||'{}')); }catch{}
 const ciclo=(chave,valores)=>{ cfg[chave]=valores[(valores.indexOf(cfg[chave])+1)%valores.length]; };
+let duasAtual=cfg.duas;
 function aplica(){
   renderer.setPixelRatio(cfg.qualidade); renderer.setSize(innerWidth,innerHeight);
   nav('brilho',0,cfg.brilho);
+  if(cfg.duas!==duasAtual){ duasAtual=cfg.duas; const n=cfg.duas?2:1; operario?.postMessage({opcao:n}); detector?.setOptions({numHands:n}); }
   try{ localStorage.cfg=JSON.stringify(cfg); }catch{}
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Sobre','Home VR 10']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Sobre','Home VR 11']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Qualidade',nomeDe(cfg.qualidade,{0.8:'Leve',1.1:'Média',1.5:'Alta'}),()=>ciclo('qualidade',[.8,1.1,1.5])],
@@ -528,6 +527,8 @@ const SECOES=[
  ['Som',()=>[['Aumentar volume','+',()=>nav('volume',0,1)],['Diminuir volume','−',()=>nav('volume',0,-1)]]],
  ['Ambiente',()=>[['Lugar',['Casa','Piscina','Parque','Jardim','Sala real'][ambiente],()=>trocaAmbiente(ambiente+1)]]],
  ['Mãos',()=>[
+   ['Duas mãos (mais pesado)',cfg.duas?'Sim':'Não',()=>cfg.duas=!cfg.duas],
+   ['Rastreamento',(operario?'2º plano':'normal')+' · '+Math.round(custo)+' ms'],
    ['Mostrar pontos da mão',cfg.maos?'Sim':'Não',()=>cfg.maos=!cfg.maos],
    ['Sensibilidade da pinça',nomeDe(cfg.pinca,{0.25:'Baixa',0.35:'Média',0.45:'Alta'}),()=>ciclo('pinca',[.25,.35,.45])],
    ['Força do arremesso',nomeDe(cfg.forca,{3:'Fraca',4.5:'Média',6:'Forte'}),()=>ciclo('forca',[3,4.5,6])]]]];
@@ -656,10 +657,22 @@ renderer.domElement.addEventListener('pointermove',e=>{
 renderer.domElement.addEventListener('click',()=>zerar=true);
 
 let estereo=true, antes=0;
+const OSSOS=[0,1,1,2,2,3,3,4,0,5,5,6,6,7,7,8,5,9,9,10,10,11,11,12,9,13,13,14,14,15,15,16,13,17,0,17,17,18,18,19,19,20];
+function suaviza(dt){
+  const k=1-Math.exp(-dt*25);
+  for(const m of maos){
+    if(!m.visto) continue;
+    m.pts.forEach((p,j)=>p.position.lerp(m.alvo[j],k));
+    const pos=m.osso.geometry.attributes.position;
+    OSSOS.forEach((j,n)=>{ const v=m.pts[j].position; pos.setXYZ(n,v.x,v.y,v.z); });
+    pos.needsUpdate=true;
+    if(dono===m) bola.position.lerp(m.pos,k);
+  }
+}
 function quadro(t){
   if(t-antes<1000/cfg.fps-2) return;
   const dt=Math.min((t-antes)/1000,.033); antes=t;
-  cabeca(); lerMaos(); lerControle(dt); fisica(dt); desenhaPainel(); desenhaDock();
+  cabeca(); lerMaos(); suaviza(dt); lerControle(dt); fisica(dt); desenhaPainel(); desenhaDock();
   const w=innerWidth,h=innerHeight, n=estereo?2:1;
   renderer.setScissorTest(true);
   const misto=ambiente===ambientes.length;
@@ -699,7 +712,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 10)';
+$('erro').textContent='Pronto (versão apk 11)';
 </script>
 </body>
 </html>
