@@ -26,7 +26,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 4)</p>
+  <p id="erro">Carregando... (versão apk 5)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -47,8 +47,8 @@ import {CSS3DRenderer,CSS3DObject} from 'https://cdn.jsdelivr.net/npm/three@0.16
 
 const $ = id => document.getElementById(id);
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
-const renderer = new THREE.WebGLRenderer({antialias:true,alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+const renderer = new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2a2f4a);
@@ -64,6 +64,7 @@ function add(geo,cor,x,y,z,pai=scene){
 }
 const box=(w,h,d,c,x,y,z)=>add(new THREE.BoxGeometry(w,h,d),c,x,y,z);
 // Sala
+const inicioSala=scene.children.length;
 box(8,.1,8,0x8a6248,0,-.05,0);                       // piso
 box(8,4,.1,0x3b4166,0,2,-3.6); box(8,4,.1,0x3b4166,0,2,3.6);
 box(.1,4,8,0x333858,-3.6,2,0); box(.1,4,8,0x333858,3.6,2,0);
@@ -84,6 +85,45 @@ const jan=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMateria
 jan.position.set(-3.54,1.8,-.8); jan.rotation.y=Math.PI/2; scene.add(jan);
 // Sofá à direita
 box(.9,.45,2.2,0x5f7fc4,3,.22,-.5); box(.3,.9,2.2,0x5470b0,3.35,.6,-.5);
+// Ambientes: Casa, Piscina, Parque, Jardim
+const casa=new THREE.Group(); casa.add(...scene.children.slice(inicioSala)); scene.add(casa);
+const geoBox=new THREE.BoxGeometry(1,1,1), geoBola=new THREE.SphereGeometry(1,10,8), geoTronco=new THREE.CylinderGeometry(1,1,1,7);
+const mats={}, mat=c=>mats[c]||(mats[c]=new THREE.MeshLambertMaterial({color:c}));
+function peca(g,geo,cor,x,y,z,sx,sy,sz){
+  const m=new THREE.Mesh(geo,mat(cor)); m.position.set(x,y,z); m.scale.set(sx,sy,sz); g.add(m); return m;
+}
+function chao(g,cor){ peca(g,geoBox,cor,0,-.06,0,40,.1,40); }
+function arvore(g,x,z){ peca(g,geoTronco,0x7a5236,x,.9,z,.18,1.8,.18); peca(g,geoBola,0x3f8f4a,x,2.3,z,1,.9,1); }
+const piscina=new THREE.Group(); chao(piscina,0xd9c7a3);
+peca(piscina,geoBox,0xf4f1e8,-3.5,0,-2,3.4,.04,5.4); peca(piscina,geoBox,0x2fb8d8,-3.5,.02,-2,3,.02,5);
+for(const z of [0,1.2]){ peca(piscina,geoBox,0xffffff,2.5,.3,z,1.6,.12,.6); peca(piscina,geoBox,0xffffff,3.2,.55,z,.12,.5,.6); }
+peca(piscina,geoTronco,0xdddddd,2.6,1.1,-1.2,.04,2.2,.04); peca(piscina,geoBola,0xff6b5e,2.6,2.2,-1.2,1,.25,1);
+const parque=new THREE.Group(); chao(parque,0x5fa852);
+peca(parque,geoBox,0xbfae8e,0,0,0,1.6,.02,40);
+for(const [x,z] of [[-4,-4],[4,-5],[-5,0],[5,1],[-3,5],[3.5,5],[-7,-8],[7,-9],[0,-10]]) arvore(parque,x,z);
+peca(parque,geoBox,0x8a5a32,2.6,.45,-.5,.6,.1,1.8); peca(parque,geoBox,0x8a5a32,2.9,.75,-.5,.1,.5,1.8);
+const jardim=new THREE.Group(); chao(jardim,0x74b85a);
+for(const [x,z,sx,sz] of [[0,-6,12,.7],[-6,0,.7,12],[6,0,.7,12]]) peca(jardim,geoBox,0x2f6b3a,x,.6,z,sx,1.2,sz);
+[0xff6fa8,0xffd23f,0xb784ff].forEach((cor,n)=>{
+  const flores=new THREE.InstancedMesh(geoBola,mat(cor),60), m=new THREE.Matrix4();
+  for(let i=0;i<60;i++){
+    const a=i*2.4+n*2, r=1.8+((i*37+n*11)%60)/15;
+    m.makeScale(.07,.07,.07).setPosition(Math.cos(a)*r,.12,Math.sin(a)*r); flores.setMatrixAt(i,m);
+  }
+  jardim.add(flores);
+});
+arvore(jardim,-4,-4); arvore(jardim,4,-4);
+const ambientes=[[casa,0x2a2f4a],[piscina,0x8fd3ff],[parque,0xa9d8f5],[jardim,0xffd9b8]];
+scene.add(piscina,parque,jardim);
+let ambiente=0;
+function trocaAmbiente(n){
+  ambiente=n%ambientes.length;
+  ambientes.forEach(([g],i)=>g.visible=i===ambiente);
+  scene.background.set(ambientes[ambiente][1]);
+  try{ localStorage.ambiente=ambiente; }catch{}
+}
+let salvo=0; try{ salvo=+localStorage.ambiente||0; }catch{}
+trocaAmbiente(salvo);
 // Suporte da bola
 box(.08,1,.08,0x222536,.3,.5,-.5); box(.25,.04,.25,0x222536,.3,1.02,-.5);
 // Cesta
@@ -128,7 +168,7 @@ function fisica(dt){
   parada+=dt; if(parada>5) reset();
 }
 // Mãos
-const video=$('video'); let detector=null, ultimoFrame=-1;
+const video=$('video'); let detector=null, ultimoFrame=-1, ultimaDet=0;
 const maos=[0,1].map(i=>{
   const g=new THREE.Group(); scene.add(g); g.visible=false;
   const pts=Array.from({length:21},()=>add(new THREE.SphereGeometry(.012,8,6),i?0x9effd0:0xbcd2ff,0,0,0,g));
@@ -136,7 +176,7 @@ const maos=[0,1].map(i=>{
 });
 async function iniciaMaos(){
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}}});
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:480},height:{ideal:360},frameRate:{ideal:30}}});
     video.srcObject=stream; await video.play();
     const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
     const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
@@ -149,7 +189,8 @@ async function iniciaMaos(){
   }catch(e){ stMao='Mãos: erro '+(e.name||'')+' '+String(e.message||'').slice(0,24); }
 }
 function lerMaos(){
-  if(!detector || video.currentTime===ultimoFrame) return;
+  if(!detector || video.currentTime===ultimoFrame || performance.now()-ultimaDet<45) return;
+  ultimaDet=performance.now();
   ultimoFrame=video.currentTime;
   const res=detector.detectForVideo(video,performance.now());
   const w=video.videoWidth,h=video.videoHeight, f=(w/2)/Math.tan(THREE.MathUtils.degToRad(33));
@@ -210,12 +251,12 @@ function painelCanvas(w,h,pw,ph,pai){
   return m;
 }
 // barra de apps
-const dock=painelCanvas(1.3,.16,1000,120,scene); dock.position.set(0,.9,-.95); dock.rotation.x=-.45;
+const dock=painelCanvas(1.5,.16,1200,120,scene); dock.position.set(0,.9,-.95); dock.rotation.x=-.45;
 let hora='';
 function desenhaDock(){
   const h=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   if(h===hora) return; hora=h; const d=dock.userData; d.limpa();
-  [h,'Google','YouTube','Fechar tudo','Centralizar'].forEach((t,i)=>d.g.fillText(t,100+i*200,60,190));
+  [h,'Google','YouTube','Ambiente','Fechar tudo','Centralizar'].forEach((t,i)=>d.g.fillText(t,100+i*200,60,190));
 }
 // teclado
 const LINHAS=['1234567890','qwertyuiop','asdfghjkl.','zxcvbnm-/⌫'];
@@ -274,7 +315,7 @@ if(window.Nav) Nav.onmessage=e=>{
     return;
   }
   const img=new Image();
-  img.onload=()=>{ j.tela.userData.g.drawImage(img,0,0); j.tela.userData.tex.needsUpdate=true; setTimeout(()=>{ if(janelas.includes(j)) nav('foto',id); },120); };
+  img.onload=()=>{ j.tela.userData.g.drawImage(img,0,0); j.tela.userData.tex.needsUpdate=true; setTimeout(()=>{ if(janelas.includes(j)) nav('foto',id); },j===ativa?180:1200); };
   img.src='data:image/jpeg;base64,'+dado;
 };
 function fechar(j){
@@ -302,11 +343,12 @@ function tocarUI(m){
   if(!h) return;
   if(h.object===teclado) return tecla(h.uv);
   if(h.object===dock){
-    const i=Math.floor(h.uv.x*5);
+    const i=Math.floor(h.uv.x*6);
+    if(i===3) trocaAmbiente(ambiente+1);
     if(i===1) abrirNavegador('https://www.google.com');
     if(i===2) abrirNavegador('https://m.youtube.com');
-    if(i===3) [...janelas].forEach(fechar);
-    if(i===4) zerar=true;
+    if(i===4) [...janelas].forEach(fechar);
+    if(i===5) zerar=true;
     return;
   }
   const j=janelas.find(j=>j.g===h.object.parent), i=Math.floor(h.uv.x*5);
@@ -406,7 +448,7 @@ function quadro(t){
     for(const j of janelas){ const o=j.quadros[i]?.o; if(!o) continue;
       o.position.copy(j.g.position); o.quaternion.copy(j.g.quaternion); o.scale.setScalar(j.g.scale.x*1.6/640); }
     Object.assign(c.r.domElement.style,{left:i*w/n+'px'});
-    c.r.setSize(w/n,h); c.r.render(c.cena,eye);
+    if(c.cena.children.length){ c.r.setSize(w/n,h); c.r.render(c.cena,eye); }
   }
 }
 const ajusta=()=>renderer.setSize(innerWidth,innerHeight);
@@ -426,7 +468,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 4)';
+$('erro').textContent='Pronto (versão apk 5)';
 </script>
 </body>
 </html>
