@@ -1,0 +1,29 @@
+name: Gerar APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Montar o projeto
+        run: |
+          mkdir -p p/app/src/main/java/com/homevr/app p/app/src/main/assets
+          cp MainActivity.java p/app/src/main/java/com/homevr/app/
+          cp AndroidManifest.xml p/app/src/main/
+          cp index.html p/app/src/main/assets/
+          cp build.gradle p/app/
+          cat > p/settings.gradle <<'FIM'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          FIM
+          echo 'android.useAndroidX=true' > p/gradle.properties
+      - run: gradle -p p assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HomeVR-apk
+          path: p/app/build/outputs/apk/debug/app-debug.apk
