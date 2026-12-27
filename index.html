@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 18)</p>
+  <p id="erro">Carregando... (versão apk 19)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -377,9 +377,9 @@ function abrirNavegador(url){
   if(trazer(url)) return;
   const j=novaJanela(1); j.chave=url; j.nav=++seq; ativa=j;
   barraNavegador(j,url);
-  j.tela=painelCanvas(1.6,1,640,400,j.g); j.tela.userData.limpa();
-  j.tela.userData.g.fillText(window.Nav?'Carregando...':'O navegador só funciona no APK',320,200);
-  nav('abrir',j.nav,url); nav('foto',j.nav);
+  j.tela=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1),new THREE.MeshBasicMaterial({color:0,opacity:0,blending:THREE.NoBlending}));
+  j.g.add(j.tela);
+  nav('abrir',j.nav,url); 
 }
 const comando=(f,func,args=[])=>f.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}),'*');
 function abrirVideo(id,pai){
@@ -405,7 +405,7 @@ if(window.Nav) Nav.onmessage=e=>{
     barraNavegador(j,dado);
     if(/netflix\.com\/(?:[\w-]+\/)?watch\//.test(dado)){ nav('voltar',id); nav('app',0,dado); return; }
     const v=dado.match(/youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)([\w-]{11})/);
-    if(v && j.g.visible){ nav('voltar',id); abrirVideo(v[1],j); }
+    
     return;
   }
   const proxima=t=>setTimeout(()=>{ if(janelas.includes(j)) nav('foto',id); },j===ativa?t:1500);
@@ -560,7 +560,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 18']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 19']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Correção das lentes',cfg.lente?'Sim':'Não',()=>cfg.lente=!cfg.lente],
@@ -668,6 +668,19 @@ const matLente=new THREE.ShaderMaterial({uniforms:{t:{value:null}},depthTest:fal
     #include <colorspace_fragment>
   }`});
 cenaLente.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),matLente));
+// posição das páginas na tela, para o Android desenhar a imagem atrás da sala
+let quadsAntes='';
+function pontosDaTela(j,i,n,lente){
+  const pts=[];
+  for(let b=0;b<=5;b++) for(let a=0;a<=8;a++){
+    const p=j.tela.localToWorld(V(-.8+a*.2,.5-b*.2,0)).project(eye);
+    if(p.z>1) return [];
+    let x=p.x, y=p.y;
+    if(lente) for(let k=0;k<4;k++){ const r=x*x+y*y, f=1+.16*r+.05*r*r; x=p.x/f; y=p.y/f; }
+    pts.push(+((i+(x+1)/2)/n*2-1).toFixed(4),+y.toFixed(4));
+  }
+  return pts;
+}
 function desenhaOlho(comLente,w,h){
   if(!comLente) return renderer.render(scene,eye);
   const pr=renderer.getPixelRatio(), lw=Math.round(w*pr), lh=Math.round(h*pr);
@@ -881,18 +894,24 @@ function quadro(t){
     real.offset.set((1-real.repeat.x)/2,(1-real.repeat.y)/2);
   }
   cam.updateMatrixWorld();
+  const paginas=janelas.filter(j=>j.nav && j.g.visible)
+    .sort((a,b)=>b.g.position.distanceTo(cam.position)-a.g.position.distanceTo(cam.position))
+    .map(j=>({j,id:j.nav,olhos:[]}));
   for(let i=0;i<n;i++){
     eye.aspect=w/n/h; eye.updateProjectionMatrix();
     eye.quaternion.copy(cam.quaternion); eye.position.copy(cam.position);
     if(estereo && !misto) eye.position.add(V((i?1:-1)*cfg.ipd/2000,0,0).applyQuaternion(cam.quaternion));
     renderer.setViewport(i*w/n,0,w/n,h); renderer.setScissor(i*w/n,0,w/n,h);
     desenhaOlho(estereo && cfg.lente && !temVideo,w/n,h);
+    for(const p of paginas) p.olhos.push(pontosDaTela(p.j,i,n,estereo && cfg.lente && !temVideo));
     const c=camadas[i];
     for(const j of janelas){ const o=j.quadros[i]?.o; if(!o) continue;
       o.position.copy(j.g.position); o.quaternion.copy(j.g.quaternion); o.scale.setScalar(j.g.scale.x*1.6/426); }
     Object.assign(c.r.domElement.style,{left:i*w/n+'px'});
     if(c.cena.children.length){ c.r.setSize(w/n,h); c.r.render(c.cena,eye); }
   }
+  const q=JSON.stringify({ordem:paginas.map(p=>({id:p.id,olhos:p.olhos}))});
+  if(q!==quadsAntes){ quadsAntes=q; nav('quads',0,q); }
 }
 const ajusta=()=>renderer.setSize(innerWidth,innerHeight);
 addEventListener('resize',ajusta);
@@ -905,13 +924,13 @@ async function entrar(vr){
     await screen.orientation?.lock?.('landscape');
   }catch{}
   try{ await navigator.wakeLock?.request('screen'); }catch{}
-  $('menu').style.display='none'; ajusta(); zerar=true;
+  $('menu').style.display='none'; if(window.Nav) document.body.style.background=document.documentElement.style.background='transparent'; ajusta(); zerar=true;
   renderer.setAnimationLoop(quadro); iniciaMaos();
 }
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 18)';
+$('erro').textContent='Pronto (versão apk 19)';
 </script>
 </body>
 </html>
