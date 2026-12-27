@@ -17,7 +17,7 @@ p{margin:0;max-width:44ch;line-height:1.4}
 button{background:#fff;box-shadow:0 8px 24px #0006}
 canvas{position:relative;z-index:1}
 .yt{position:fixed;top:0;height:100%;overflow:hidden;z-index:0}
-.yt iframe{width:640px;height:360px;border:0}
+.yt iframe{width:426px;height:240px;border:0}
 #menu{z-index:5;overflow:auto}
 textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
 </style>
@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 11)</p>
+  <p id="erro">Carregando... (versão apk 12)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -245,7 +245,7 @@ async function iniciaMaos(){
 }
 function lerMaos(){
   const agora=performance.now();
-  const intervalo=maos.some(m=>m.visto)?Math.max(33,custo):100;
+  const intervalo=maos.some(m=>m.visto)?Math.max(janelas.some(j=>j.video)?70:33,custo):100;
   const pode=video.currentTime!==ultimoFrame && agora-ultimaDet>=intervalo;
   let res;
   if(operario){
@@ -348,8 +348,10 @@ function novaJanela(alt){
   const g=new THREE.Group(); scene.add(g);
   const desl=(janelas.length%3)*.25;
   g.position.set(desl,.15,-1.8+desl*.3).applyQuaternion(cam.quaternion).add(cam.position); g.lookAt(cam.position);
-  const barra=painelCanvas(1.6,.16,1000,100,g); barra.position.y=-(alt/2+.1);
-  const j={g,barra,quadros:[],tempo:[0,0],tocando:true}; janelas.push(j); return j;
+  const barra=painelCanvas(1.6,.16,1000,100,g); barra.position.y=alt/2+.09;
+  const canto=painelCanvas(.18,.18,100,100,g); canto.position.set(.8,-alt/2,.012);
+  { const c=pintar(canto); escreve(c,'⤡',50,52,70); }
+  const j={g,alt,barra,canto,quadros:[],tempo:[0,0],tocando:true}; janelas.push(j); return j;
 }
 function barraTexto(j,itens){ const d=j.barra.userData; d.limpa(); itens.forEach((t,i)=>d.g.fillText(t,100+i*200,50)); }
 function trazer(chave){
@@ -389,8 +391,10 @@ if(window.Nav) Nav.onmessage=e=>{
     if(v){ nav('voltar',id); abrirVideo(v[1]); }
     return;
   }
+  const proxima=t=>setTimeout(()=>{ if(janelas.includes(j)) nav('foto',id); },j===ativa?t:1500);
+  if(tipo==='igual') return proxima(450);
   const img=new Image();
-  img.onload=()=>{ j.tela.userData.g.drawImage(img,0,0); j.tela.userData.tex.needsUpdate=true; setTimeout(()=>{ if(janelas.includes(j)) nav('foto',id); },j===ativa?300:2000); };
+  img.onload=()=>{ j.tela.userData.g.drawImage(img,0,0,640,400); j.tela.userData.tex.needsUpdate=true; proxima(100); };
   img.src='data:image/jpeg;base64,'+dado;
 };
 function fechar(j){
@@ -407,9 +411,9 @@ addEventListener('message',e=>{
   for(const j of janelas) j.quadros.forEach((q,i)=>{ if(q.f.contentWindow===e.source) j.tempo[i]=t; });
 });
 setInterval(()=>{
-  for(const j of janelas) if(j.quadros[1] && j.tocando && Math.abs(j.tempo[0]-j.tempo[1])>.35)
+  for(const j of janelas) if(j.quadros[1] && j.tocando && Math.abs(j.tempo[0]-j.tempo[1])>1)
     comando(j.quadros[1].f,'seekTo',[j.tempo[0],true]);
-},2000);
+},6000);
 // Menu: barra inferior, biblioteca e visão de janelas
 function pintar(m){ const d=m.userData; d.limpa(); return d.g; }
 function caixa(g,x,y,w,h,r,cor){ g.fillStyle=cor; g.beginPath(); g.roundRect(x,y,w,h,r); g.fill(); }
@@ -476,7 +480,7 @@ function visaoGeral(ligar){
   });
   fecharTudo.position.copy(em(0,-.95)); fecharTudo.lookAt(cam.position);
 }
-const alvos=()=>[dock,biblioteca,config,fecharTudo,teclado,...janelas.flatMap(j=>[j.barra,j.tela])].filter(o=>o.visible);
+const alvos=()=>[dock,biblioteca,config,fecharTudo,teclado,...janelas.flatMap(j=>[j.canto,j.barra,j.tela])].filter(o=>o.visible);
 function tocaMenu(h){
   const o=h.object, u=h.uv;
   if(o===dock){
@@ -517,7 +521,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Sobre','Home VR 11']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Sobre','Home VR 12']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Qualidade',nomeDe(cfg.qualidade,{0.8:'Leve',1.1:'Média',1.5:'Alta'}),()=>ciclo('qualidade',[.8,1.1,1.5])],
@@ -569,6 +573,10 @@ function tocarUI(m){
   if(tocaMenu(h)) return;
   const j=janelas.find(j=>j.g===h.object.parent), i=Math.floor(h.uv.x*5);
   if(j.nav) ativa=j;
+  if(h.object===j.canto){
+    j.alvoPos=null; const ancora=j.g.localToWorld(V(-.8,j.alt/2,0));
+    m.janela={j,canto:true,ancora,d0:ancora.distanceTo(h.point),s0:j.g.scale.x}; return;
+  }
   if(h.object===j.barra){
     if(i===4) return fechar(j);
     if(i===0){
@@ -582,6 +590,7 @@ function tocarUI(m){
     if(j.nav && i===3) return nav('rolar',j.nav,h.uv.y>.5?-300:300);
   } else if(j.nav) return nav('toque',j.nav,h.uv.x,1-h.uv.y);
   const outra=maos.find(o=>o!==m && o.janela?.j===j);
+  j.alvoPos=null;
   if(outra){
     m.janela={j,segunda:true};
     Object.assign(outra.janela,{par:m,abertura:outra.pos.distanceTo(m.pos),escala:j.g.scale.x});
@@ -598,14 +607,22 @@ function mira(m){
 }
 function arrastar(m){
   const a=m.janela; if(!a || a.segunda) return;
+  if(a.canto){
+    raio.set(cam.position,m.pos.clone().sub(cam.position).normalize());
+    const plano=new THREE.Plane().setFromNormalAndCoplanarPoint(V(0,0,1).applyQuaternion(a.j.g.quaternion),a.ancora);
+    const p=raio.ray.intersectPlane(plano,V()); if(!p) return;
+    const e=THREE.MathUtils.clamp(a.s0*a.ancora.distanceTo(p)/a.d0,.4,3);
+    a.j.escalaAlvo=e;   // o canto de cima à esquerda fica parado
+    a.j.alvoPos=a.ancora.clone().sub(V(-.8,a.j.alt/2,0).multiplyScalar(e).applyQuaternion(a.j.g.quaternion));
+    return;
+  }
   if(a.par?.janela){
     a.j.g.scale.setScalar(THREE.MathUtils.clamp(a.escala*m.pos.distanceTo(a.par.pos)/a.abertura,.4,3));
     return;
   }
   const d=a.dist*THREE.MathUtils.clamp((m.pos.distanceTo(cam.position)/a.mao)**2,.5,2);
   const dir=m.pos.clone().sub(cam.position).normalize();
-  a.j.g.position.copy(cam.position).addScaledVector(dir,d).add(a.desvio);
-  a.j.g.lookAt(cam.position);
+  a.j.alvoPos=cam.position.clone().addScaledVector(dir,d).add(a.desvio);
 }
 // Joy-Con
 let segurando=0, apertado=false;
@@ -667,6 +684,11 @@ function suaviza(dt){
     OSSOS.forEach((j,n)=>{ const v=m.pts[j].position; pos.setXYZ(n,v.x,v.y,v.z); });
     pos.needsUpdate=true;
     if(dono===m) bola.position.lerp(m.pos,k);
+    const a=m.janela, j=a?.j;
+    if(j?.alvoPos && !a.segunda){
+      j.g.position.lerp(j.alvoPos,k);
+      if(a.canto) j.g.scale.setScalar(THREE.MathUtils.lerp(j.g.scale.x,j.escalaAlvo,k)); else j.g.lookAt(cam.position);
+    }
   }
 }
 function quadro(t){
@@ -690,7 +712,7 @@ function quadro(t){
     renderer.render(scene,eye);
     const c=camadas[i];
     for(const j of janelas){ const o=j.quadros[i]?.o; if(!o) continue;
-      o.position.copy(j.g.position); o.quaternion.copy(j.g.quaternion); o.scale.setScalar(j.g.scale.x*1.6/640); }
+      o.position.copy(j.g.position); o.quaternion.copy(j.g.quaternion); o.scale.setScalar(j.g.scale.x*1.6/426); }
     Object.assign(c.r.domElement.style,{left:i*w/n+'px'});
     if(c.cena.children.length){ c.r.setSize(w/n,h); c.r.render(c.cena,eye); }
   }
@@ -712,7 +734,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 11)';
+$('erro').textContent='Pronto (versão apk 12)';
 </script>
 </body>
 </html>

@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     }
 
     private final SparseArray<WebView> abas = new SparseArray<>();
+    private final SparseArray<Integer> ultima = new SparseArray<>();
 
     private void comando(String json, JavaScriptReplyProxy resposta) {
         try {
@@ -121,15 +122,21 @@ public class MainActivity extends Activity {
                 w.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0));
                 w.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0));
             } else if (cmd.equals("foto")) {
-                Bitmap b = Bitmap.createBitmap(640, 400, Bitmap.Config.RGB_565);
+                Bitmap b = Bitmap.createBitmap(480, 300, Bitmap.Config.RGB_565);
                 Canvas c = new Canvas(b);
                 c.drawColor(Color.WHITE);
-                c.scale(2f / 3, 2f / 3);
+                c.scale(0.5f, 0.5f);
                 c.translate(-w.getScrollX(), -w.getScrollY());
                 w.draw(c);
                 ByteArrayOutputStream o = new ByteArrayOutputStream();
-                b.compress(Bitmap.CompressFormat.JPEG, 70, o);
+                b.compress(Bitmap.CompressFormat.JPEG, 60, o);
                 b.recycle();
+                int marca = java.util.Arrays.hashCode(o.toByteArray());
+                if (Integer.valueOf(marca).equals(ultima.get(id))) {
+                    resposta.postMessage(new JSONArray().put("igual").put(id).toString());
+                    return;
+                }
+                ultima.put(id, marca);
                 resposta.postMessage(new JSONArray().put("foto").put(id)
                     .put(Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)).toString());
             }
