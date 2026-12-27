@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 16)</p>
+  <p id="erro">Carregando... (versão apk 17)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -245,7 +245,7 @@ async function iniciaMaos(){
 }
 function lerMaos(){
   const agora=performance.now();
-  const intervalo=maos.some(m=>m.visto)?Math.max(janelas.some(j=>j.video)?70:33,custo):100;
+  const intervalo=maos.some(m=>m.visto)?Math.max(janelas.some(j=>j.video)?180:33,custo):(janelas.some(j=>j.video)?350:100);
   const pode=video.currentTime!==ultimoFrame && agora-ultimaDet>=intervalo;
   let res;
   if(operario){
@@ -391,7 +391,7 @@ function abrirVideo(id,pai){
     const f=document.createElement('iframe');
     f.allow='autoplay; encrypted-media'; f.referrerPolicy='strict-origin-when-cross-origin';
     f.src=`https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&autoplay=1&controls=0&mute=${i}&origin=${location.origin}`;
-    f.onload=()=>f.contentWindow.postMessage('{"event":"listening"}','*');
+    f.onload=()=>{ f.contentWindow.postMessage('{"event":"listening"}','*'); comando(f,'addEventListener',['onError']); };
     const o=new CSS3DObject(f); c.cena.add(o); j.quadros.push({f,o});
   });
 }
@@ -426,7 +426,13 @@ function fechar(j){
 }
 addEventListener('message',e=>{
   if(!/youtube\.com$/.test(e.origin)) return;
-  let t; try{ t=JSON.parse(e.data).info?.currentTime; }catch{ return; }
+  let d; try{ d=JSON.parse(e.data); }catch{ return; }
+  if(d.event==='onError'){
+    const j=janelas.find(j=>j.quadros.some(q=>q.f.contentWindow===e.source));
+    if(j) barraTexto(j,['pausar','‹ voltar','erro '+d.info,'','✕']);
+    return;
+  }
+  const t=d.info?.currentTime;
   if(t===undefined) return;
   for(const j of janelas) j.quadros.forEach((q,i)=>{ if(q.f.contentWindow===e.source) j.tempo[i]=t; });
 });
@@ -550,7 +556,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 16']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 17']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Qualidade',nomeDe(cfg.qualidade,{0.8:'Leve',1.1:'Média',1.5:'Alta'}),()=>ciclo('qualidade',[.8,1.1,1.5])],
@@ -796,8 +802,15 @@ function suaviza(dt){
     }
   }
 }
+let cinema=false;
 function quadro(t){
-  if(t-antes<1000/cfg.fps-2) return;
+  const temVideo=janelas.some(j=>j.video);
+  if(t-antes<1000/(temVideo?Math.min(cfg.fps,30):cfg.fps)-2) return;
+  if(temVideo!==cinema){
+    cinema=temVideo;
+    if(cinema && ambiente!==ambientes.length){ ambientes.forEach(([g])=>g.visible=false); domo.visible=false; }
+    else if(!cinema) trocaAmbiente(ambiente);
+  }
   const dt=Math.min((t-antes)/1000,.033); antes=t;
   cabeca(); lerMaos(); suaviza(dt); lerControle(dt); fisica(dt); desenhaPainel(); desenhaDock();
   const w=innerWidth,h=innerHeight, n=estereo?2:1;
@@ -839,7 +852,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 16)';
+$('erro').textContent='Pronto (versão apk 17)';
 </script>
 </body>
 </html>
