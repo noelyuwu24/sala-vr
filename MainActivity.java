@@ -134,6 +134,10 @@ public class MainActivity extends Activity {
                     + "Object.getOwnPropertyDescriptor(p,'value').set.call(e,t);"
                     + "e.dispatchEvent(new Event('input',{bubbles:true}));})("
                     + org.json.JSONObject.quote(a.getString(2)) + ")", null);
+            } else if (cmd.equals("avancar")) {
+                if (w.canGoForward()) w.goForward();
+            } else if (cmd.equals("recarregar")) {
+                w.reload();
             } else if (cmd.equals("voltar")) {
                 if (w.canGoBack()) w.goBack();
             } else if (cmd.equals("rolar")) {
