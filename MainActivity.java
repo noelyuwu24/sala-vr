@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
     private volatile String quads = "{}";
     private GLSurfaceView gl;
 
-    static class Aba { int tex; SurfaceTexture st; VirtualDisplay vd; Presentation p; WebView w; }
+    static class Aba { int tex; SurfaceTexture st; VirtualDisplay vd; Presentation p; WebView w; FrameLayout quadro; View cheia; WebChromeClient.CustomViewCallback sair; }
 
     private void novaAba(final int id, final String url, final JavaScriptReplyProxy resposta) {
         final Aba a = new Aba();
@@ -128,6 +128,21 @@ public class MainActivity extends Activity {
                 }
                 a.w.setWebChromeClient(new WebChromeClient() {
                     @Override
+                    public void onShowCustomView(View v, WebChromeClient.CustomViewCallback cb) {
+                        a.cheia = v;
+                        a.sair = cb;
+                        a.quadro.addView(v, new FrameLayout.LayoutParams(LW, LH));
+                        resposta.postMessage(new JSONArray().put("cheia").put(id).put(true).toString());
+                    }
+                    @Override
+                    public void onHideCustomView() {
+                        if (a.cheia == null) return;
+                        a.quadro.removeView(a.cheia);
+                        a.cheia = null;
+                        a.sair.onCustomViewHidden();
+                        resposta.postMessage(new JSONArray().put("cheia").put(id).put(false).toString());
+                    }
+                    @Override
                     public void onPermissionRequest(PermissionRequest r) {
                         String h = r.getOrigin().getHost();
                         if (h != null && (h.equals("netflix.com") || h.endsWith(".netflix.com")))
@@ -145,7 +160,9 @@ public class MainActivity extends Activity {
                         resposta.postMessage(new JSONArray().put("url").put(id).put(u).toString());
                     }
                 });
-                a.p.setContentView(a.w);
+                a.quadro = new FrameLayout(a.p.getContext());
+                a.quadro.addView(a.w);
+                a.p.setContentView(a.quadro);
                 a.p.show();
                 a.w.loadUrl(url);
             });
@@ -279,15 +296,18 @@ public class MainActivity extends Activity {
                 if (aba == null || aba.w == null) return;
                 WebView w = aba.w;
                 if (cmd.equals("url")) w.loadUrl(a.getString(2));
-                else if (cmd.equals("voltar")) { if (w.canGoBack()) w.goBack(); }
+                else if (cmd.equals("voltar")) {
+                    if (aba.cheia != null) w.getWebChromeClient().onHideCustomView();
+                    else if (w.canGoBack()) w.goBack();
+                }
                 else if (cmd.equals("avancar")) { if (w.canGoForward()) w.goForward(); }
                 else if (cmd.equals("recarregar")) w.reload();
                 else if (cmd.equals("rolar")) w.evaluateJavascript("scrollBy(0," + a.getInt(2) + ")", null);
                 else if (cmd.equals("toque")) {
                     float x = (float) a.getDouble(2) * LW, y = (float) a.getDouble(3) * LH;
                     long t = SystemClock.uptimeMillis();
-                    w.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0));
-                    w.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0));
+                    aba.quadro.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0));
+                    aba.quadro.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0));
                 } else if (cmd.equals("digitar")) {
                     w.evaluateJavascript("(function(t){var e=document.activeElement;if(!e||!('value' in e))return;"
                         + "var p=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;"
