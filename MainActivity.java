@@ -156,12 +156,32 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        if (KeyEvent.isGamepadButton(e.getKeyCode())) {
+        int k = e.getKeyCode();
+        boolean controle = KeyEvent.isGamepadButton(k)
+            || (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD;
+        if (controle && k != KeyEvent.KEYCODE_VOLUME_UP && k != KeyEvent.KEYCODE_VOLUME_DOWN) {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
-            web.evaluateJavascript("window.nativeBtn&&nativeBtn(" + e.getKeyCode() + "," + down + ")", null);
+            web.evaluateJavascript("window.nativeBtn&&nativeBtn(" + k + "," + down + ")", null);
             return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    private static float maior(MotionEvent e, int... eixos) {
+        float m = 0;
+        for (int a : eixos) if (Math.abs(e.getAxisValue(a)) > Math.abs(m)) m = e.getAxisValue(a);
+        return m;
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+            float x = maior(e, MotionEvent.AXIS_X, MotionEvent.AXIS_Z, MotionEvent.AXIS_RX, MotionEvent.AXIS_HAT_X);
+            float y = maior(e, MotionEvent.AXIS_Y, MotionEvent.AXIS_RZ, MotionEvent.AXIS_RY, MotionEvent.AXIS_HAT_Y);
+            web.evaluateJavascript("window.nativeAxis&&nativeAxis(" + x + "," + y + ")", null);
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(e);
     }
 
     @Override
