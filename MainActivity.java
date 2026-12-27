@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
             a.st = st;
             runOnUiThread(() -> {
                 if (abas.get(id) != a) return;
-                a.vd = ((DisplayManager) getSystemService(DISPLAY_SERVICE)).createVirtualDisplay("aba" + id, LW, LH, 240,
+                a.vd = ((DisplayManager) getSystemService(DISPLAY_SERVICE)).createVirtualDisplay("aba" + id, LW, LH, url.contains("netflix.com") ? 160 : 240,
                     new Surface(st), DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
                     | DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION);
                 a.p = new Presentation(this, a.vd.getDisplay());
@@ -119,7 +119,22 @@ public class MainActivity extends Activity {
                 s.setDomStorageEnabled(true);
                 s.setMediaPlaybackRequiresUserGesture(false);
                 CookieManager.getInstance().setAcceptThirdPartyCookies(a.w, true);
-                a.w.setWebChromeClient(new WebChromeClient());
+                if (url.contains("netflix.com")) {   // modo "site para computador"
+                    s.setUserAgentString(s.getUserAgentString()
+                        .replaceFirst("\\(Linux; Android[^)]*\\)", "(X11; Linux x86_64)")
+                        .replace("Version/4.0 ", "").replace(" Mobile", ""));
+                    s.setUseWideViewPort(true);
+                    s.setLoadWithOverviewMode(true);
+                }
+                a.w.setWebChromeClient(new WebChromeClient() {
+                    @Override
+                    public void onPermissionRequest(PermissionRequest r) {
+                        String h = r.getOrigin().getHost();
+                        if (h != null && (h.equals("netflix.com") || h.endsWith(".netflix.com")))
+                            r.grant(new String[]{PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID});
+                        else r.deny();
+                    }
+                });
                 a.w.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {

@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 19)</p>
+  <p id="erro">Carregando... (versão apk 21)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -266,7 +266,7 @@ function lerMaos(){
   stMao='Mãos: '+res.landmarks.length;
   cam.updateMatrixWorld();
   maos.forEach((m,i)=>{
-    const l=res.landmarks[i]; m.g.visible=!!l && cfg.maos;
+    const l=res.landmarks[i]; m.g.visible=!!l && cfg.maos && !usandoPad;
     if(!l){ m.visto=false; const p=miras.get(m); if(p) p.visible=false; if(dono===m) arremessa(); m.pinca=false; m.janela=null; return; }
     const d=(a,b)=>Math.hypot((l[a].x-l[b].x)*w,(l[a].y-l[b].y)*h);
     const palma=Math.max(d(0,9),d(5,17)*1.3), z=.09*f/palma;
@@ -280,7 +280,7 @@ function lerMaos(){
     m.visto=true;
     m.pos.copy(m.alvo[4]).add(m.alvo[8]).multiplyScalar(.5);
     const r=d(4,8)/palma;
-    if(!m.pinca && r<cfg.pinca){ m.pinca=true; if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
+    if(!usandoPad && !m.pinca && r<cfg.pinca){ m.pinca=true; if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
     else if(m.pinca && r>cfg.pinca+.2){
       m.pinca=false; soltarPinca(m);
       if(dono===m) arremessa();
@@ -403,7 +403,6 @@ if(window.Nav) Nav.onmessage=e=>{
   if(!j) return;
   if(tipo==='url'){
     barraNavegador(j,dado);
-    if(/netflix\.com\/(?:[\w-]+\/)?watch\//.test(dado)){ nav('voltar',id); nav('app',0,dado); return; }
     const v=dado.match(/youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)([\w-]{11})/);
     
     return;
@@ -560,7 +559,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 19']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 21']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Correção das lentes',cfg.lente?'Sim':'Não',()=>cfg.lente=!cfg.lente],
@@ -776,7 +775,7 @@ function arrastar(m){
   a.j.alvoPos=cam.position.clone().addScaledVector(dir,d).add(a.desvio);
 }
 // Joy-Con
-let segurando=0;
+let segurando=0, ultimoUso=0;
 const nativos=new Set(), novos=[];
 let eixo={x:0,y:0}, usandoPad=false, aprendendo=null, ultimoBotao='nenhum', proxRolar=0;
 window.nativeBtn=(k,down)=>{ if(down){ if(!nativos.has(k)) novos.push(k); nativos.add(k); } else nativos.delete(k); };
@@ -796,7 +795,7 @@ function voltarPad(){
 }
 function lerControle(dt){
   while(novos.length){
-    const k=novos.shift(); ultimoBotao=k; usandoPad=true; stPad='Controle: botão '+k;
+    const k=novos.shift(); ultimoBotao=k; usandoPad=true; ultimoUso=performance.now(); stPad='Controle: botão '+k;
     if(aprendendo){
       for(const a in cfg.botoes) cfg.botoes[a]=cfg.botoes[a].filter(x=>x!==k);
       cfg.botoes[aprendendo]=[k]; aprendendo=null; aplica(); desenhaConfig(); nativos.delete(k); continue;
@@ -806,19 +805,32 @@ function lerControle(dt){
     if(a==='menu'){ visaoGeral(false); mostraBiblioteca(!biblioteca.visible); }
     if(a==='centro') zerar=true;
   }
+  if(nativos.size || Math.abs(eixo.x)>.3 || Math.abs(eixo.y)>.3) ultimoUso=performance.now();
+  // 8 s sem usar o controle: volta para a pinça
+  if(usandoPad && performance.now()-ultimoUso>8000 && !pad.pinca){ usandoPad=false; laser.visible=punho.visible=false; const p=miras.get(pad); if(p) p.visible=false; }
   if(!usandoPad) return;
   const clicando=[...nativos].some(k=>cfg.botoes.clicar.includes(k));
-  const dir=V(0,0,-1).applyQuaternion(cam.quaternion);
-  pad.pos.copy(cam.position).addScaledVector(dir,.5);
+  // posição: a mão que a câmera enxerga segurando o Joy-Con; sem ela, mira pela cabeça
+  const mao=maos.find(m=>m.visto);
+  if(mao) pad.pos.copy(mao.pts[9].position);
+  else pad.pos.copy(cam.position).add(V(0,0,-.5).applyQuaternion(cam.quaternion));
+  const dir=pad.pos.clone().sub(cam.position).normalize();
   if(clicando && !pad.pinca){
     pad.pinca=true;
     if(jogo.visible && new THREE.Ray(cam.position,dir).distanceToPoint(bola.position)<.17){ pegar('pad'); segurando=0; }
     else tocarUI(pad);
   }else if(!clicando && pad.pinca){
     pad.pinca=false; soltarPinca(pad);
-    if(dono==='pad'){ const v=dir.clone(); v.y+=.8; lancar(v.normalize().multiplyScalar(3+Math.min(segurando,1.5)*2.5)); }
+    if(dono==='pad'){ if(mao) arremessa(); else { const v=dir.clone(); v.y+=.8; lancar(v.normalize().multiplyScalar(3+Math.min(segurando,1.5)*2.5)); } }
   }
-  if(dono==='pad'){ segurando+=dt; bola.position.set(.15,-.2,-.5).applyQuaternion(cam.quaternion).add(cam.position); }
+  if(dono==='pad'){
+    segurando+=dt;
+    if(mao){
+      bola.position.lerp(pad.pos,.5);
+      const t=performance.now()/1000; historia.push({t,p:pad.pos.clone()});
+      while(t-historia[0].t>.4) historia.shift();
+    } else bola.position.set(.15,-.2,-.5).applyQuaternion(cam.quaternion).add(cam.position);
+  }
   if(pad.janela && pad.janela.j!==barraApps && !janelas.includes(pad.janela.j)) pad.janela=null;
   const ey=Math.abs(eixo.y)>.3?eixo.y:0, a=pad.janela;
   if(a){
@@ -828,8 +840,13 @@ function lerControle(dt){
   }else if(ey && ativa && performance.now()>proxRolar){ proxRolar=performance.now()+120; nav('rolar',ativa.nav,Math.round(ey*180)); }
   // controle virtual e laser
   punho.visible=laser.visible=true;
-  punho.position.set(.18,-.25,-.45).applyQuaternion(cam.quaternion).add(cam.position);
-  punho.quaternion.copy(cam.quaternion); punho.rotateX(-1.2);
+  if(mao){
+    punho.position.copy(mao.pts[9].position);
+    punho.quaternion.setFromUnitVectors(V(0,1,0),mao.pts[9].position.clone().sub(mao.pts[0].position).normalize());
+  }else{
+    punho.position.set(.18,-.25,-.45).applyQuaternion(cam.quaternion).add(cam.position);
+    punho.quaternion.copy(cam.quaternion); punho.rotateX(-1.2);
+  }
   raio.set(cam.position,dir);
   const h=raio.intersectObjects(alvos())[0], fim=h?h.point:cam.position.clone().addScaledVector(dir,3);
   laser.geometry.setFromPoints([punho.position,fim]);
@@ -930,7 +947,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 19)';
+$('erro').textContent='Pronto (versão apk 21)';
 </script>
 </body>
 </html>
