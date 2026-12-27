@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 13)</p>
+  <p id="erro">Carregando... (versão apk 14)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -337,7 +337,7 @@ function tecla(uv){
   if(y<400){ const k=LINHAS[Math.floor((y-80)/80)][Math.min(9,Math.floor(x/96))]; texto=k==='⌫'?texto.slice(0,-1):texto+k; }
   else if(x<320) texto+=' ';
   else{
-    if(x<640 && texto && ativa) nav('url',ativa.nav,/^\S+\.\S+$/.test(texto)?'https://'+texto:'https://www.google.com/search?q='+encodeURIComponent(texto));
+    if(x<640 && texto && ativa) nav('url',ativa.nav,/^\S+\.\S+$/.test(texto)?'https://'+texto:(/youtube/.test(ativa.app||ativa.chave)?'https://m.youtube.com/results?search_query=':'https://www.google.com/search?q=')+encodeURIComponent(texto));
     teclado.visible=false; return;
   }
   desenhaTeclado();
@@ -357,6 +357,7 @@ function barraTexto(j,itens){ const d=j.barra.userData; d.limpa(); itens.forEach
 function trazer(chave){
   const j=janelas.find(j=>j.chave===chave);
   if(!j) return false;
+  if(!j.g.visible){ const v=janelas.find(v=>v.pai===j); return v?trazer(v.chave):false; }
   j.g.position.set(0,.15,-1.7).applyQuaternion(cam.quaternion).add(cam.position); j.g.lookAt(cam.position);
   if(j.nav) ativa=j;
   return true;
@@ -370,9 +371,12 @@ function abrirNavegador(url){
   nav('abrir',j.nav,url); nav('foto',j.nav);
 }
 const comando=(f,func,args=[])=>f.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}),'*');
-function abrirVideo(id){
-  if(trazer('v:'+id)) return;
-  const j=novaJanela(.9); j.chave='v:'+id; barraTexto(j,['pausar','','mover','','✕']);
+function abrirVideo(id,pai){
+  const antigo=janelas.find(j=>j.video);
+  if(antigo){ if(antigo.pai) antigo.pai.g.visible=true; antigo.pai=null; fechar(antigo); }
+  const j=novaJanela(.9); j.chave='v:'+id; j.video=id; j.pai=pai;
+  if(pai){ j.g.position.copy(pai.g.position); j.g.quaternion.copy(pai.g.quaternion); j.g.scale.copy(pai.g.scale); pai.g.visible=false; }
+  barraTexto(j,['pausar','‹ voltar','mover','','✕']);
   j.tela=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.9),new THREE.MeshBasicMaterial({color:0,opacity:0,blending:THREE.NoBlending}));
   j.g.add(j.tela);
   camadas.slice(0,estereo?2:1).forEach((c,i)=>{
@@ -388,7 +392,7 @@ if(window.Nav) Nav.onmessage=e=>{
   if(!j) return;
   if(tipo==='url'){
     const v=dado.match(/youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)([\w-]{11})/);
-    if(v){ nav('voltar',id); abrirVideo(v[1]); }
+    if(v && j.g.visible){ nav('voltar',id); abrirVideo(v[1],j); }
     return;
   }
   const proxima=t=>setTimeout(()=>{ if(janelas.includes(j)) nav('foto',id); },j===ativa?t:1500);
@@ -397,12 +401,19 @@ if(window.Nav) Nav.onmessage=e=>{
   img.onload=()=>{ j.tela.userData.g.drawImage(img,0,0,640,400); j.tela.userData.tex.needsUpdate=true; proxima(100); };
   img.src='data:image/jpeg;base64,'+dado;
 };
+function voltaVideo(j){
+  const pai=j.pai; if(!pai) return fechar(j);
+  j.pai=null; pai.g.position.copy(j.g.position); pai.g.quaternion.copy(j.g.quaternion); pai.g.scale.copy(j.g.scale);
+  pai.g.visible=true; ativa=pai; fechar(j);
+}
 function fechar(j){
+  if(!janelas.includes(j)) return;
   j.quadros.forEach(q=>q.o.removeFromParent()); scene.remove(j.g);
   if(j.nav) nav('fechar',j.nav);
   if(ativa===j){ ativa=null; teclado.visible=false; }
   janelas.splice(janelas.indexOf(j),1);
   for(const m of maos) if(m.janela?.j===j) m.janela=null;
+  if(j.pai) fechar(j.pai);
 }
 addEventListener('message',e=>{
   if(!/youtube\.com$/.test(e.origin)) return;
@@ -473,14 +484,14 @@ function visaoGeral(ligar){
   if(!ligar){ for(const j of janelas) if(j.antes){ j.g.position.copy(j.antes.p); j.g.quaternion.copy(j.antes.q); j.g.scale.copy(j.antes.s); j.antes=null; } return; }
   mostraBiblioteca(false);
   const yaw=new THREE.Quaternion().setFromAxisAngle(V(0,1,0),new THREE.Euler().setFromQuaternion(cam.quaternion,'YXZ').y);
-  const em=(x,y)=>V(x,y,-1.9).applyQuaternion(yaw).add(cam.position), cols=Math.min(3,janelas.length);
-  janelas.forEach((j,i)=>{
+  const em=(x,y)=>V(x,y,-1.9).applyQuaternion(yaw).add(cam.position), abertas=janelas.filter(j=>j.g.visible), cols=Math.min(3,abertas.length);
+  abertas.forEach((j,i)=>{
     j.antes={p:j.g.position.clone(),q:j.g.quaternion.clone(),s:j.g.scale.clone()};
     j.g.position.copy(em((i%cols-(cols-1)/2)*1.02,.4-Math.floor(i/cols)*.72)); j.g.lookAt(cam.position); j.g.scale.setScalar(.55);
   });
   fecharTudo.position.copy(em(0,-.95)); fecharTudo.lookAt(cam.position);
 }
-const alvos=()=>[dock,biblioteca,config,fecharTudo,teclado,...janelas.flatMap(j=>[j.canto,j.barra,j.tela])].filter(o=>o.visible);
+const alvos=()=>[dock,biblioteca,config,fecharTudo,teclado,...janelas.flatMap(j=>[j.canto,j.barra,j.tela])].filter(o=>o.visible && o.parent.visible);
 function tocaMenu(h){
   const o=h.object, u=h.uv;
   if(o===dock){
@@ -521,7 +532,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Sobre','Home VR 13']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Sobre','Home VR 14']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Qualidade',nomeDe(cfg.qualidade,{0.8:'Leve',1.1:'Média',1.5:'Alta'}),()=>ciclo('qualidade',[.8,1.1,1.5])],
@@ -580,6 +591,7 @@ function tocarUI(m){
   }
   if(h.object===j.barra){
     if(i===4) return fechar(j);
+    if(j.video && i===1) return voltaVideo(j);
     if(i===0){
       if(j.nav) return nav('voltar',j.nav);
       j.tocando=!j.tocando; return j.quadros.forEach(q=>comando(q.f,j.tocando?'playVideo':'pauseVideo'));
@@ -641,6 +653,7 @@ function voltarPad(){
   else if(config.visible) config.visible=false;
   else if(biblioteca.visible) biblioteca.visible=false;
   else if(visao) visaoGeral(false);
+  else if(janelas.some(j=>j.pai)) voltaVideo(janelas.find(j=>j.pai));
   else if(ativa) nav('voltar',ativa.nav);
 }
 function lerControle(dt){
@@ -766,7 +779,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 13)';
+$('erro').textContent='Pronto (versão apk 14)';
 </script>
 </body>
 </html>
