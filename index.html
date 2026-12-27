@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 21)</p>
+  <p id="erro">Carregando... (versão apk 22)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -559,7 +559,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 21']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 22']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Correção das lentes',cfg.lente?'Sim':'Não',()=>cfg.lente=!cfg.lente],
@@ -645,11 +645,12 @@ function tocaTV(uv){
 }
 // Barra do navegador
 function barraNavegador(j,url){
-  const g=pintar(j.barra); let site='';
+  const g=pintar(j.barra); g.save(); g.scale(1000/1280,100/112); let site='';
   try{ site=new URL(url).hostname.replace('www.',''); }catch{}
   caixa(g,350,18,720,76,38,'#3a4060');
   [['←',50],['→',135],['↻',220],['⌂',305],['⌨',1130],['✕',1225]].forEach(([t,x])=>escreve(g,t,x,57,52));
   escreve(g,site,710,57,36);
+  g.restore();
 }
 function soltarPinca(m){
   const a=m.janela;
@@ -947,7 +948,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 21)';
+$('erro').textContent='Pronto (versão apk 22)';
 </script>
 </body>
 </html>
