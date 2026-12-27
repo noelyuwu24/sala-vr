@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 23)</p>
+  <p id="erro">Carregando... (versão apk 24)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -564,7 +564,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 23']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 24']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Correção das lentes',cfg.lente?'Sim':'Não',()=>cfg.lente=!cfg.lente],
@@ -617,9 +617,9 @@ function abrirSite(dominio,url){
 }
 const yt=q=>()=>abrirSite('youtube','https://m.youtube.com/results?search_query='+encodeURIComponent(q));
 const CARTOES=[['Filmes completos','#7c2d12','#f97316',yt('filme completo dublado')],['Trailers','#4c1d95','#a78bfa',yt('trailers dublados')],['Documentários','#064e3b','#34d399',yt('documentário completo')],['Desenhos','#831843','#f472b6',yt('desenhos completos')],
-  ['Música','#1e3a8a','#60a5fa',yt('clipes mais tocados')],['Ao vivo','#7f1d1d','#f87171',yt('ao vivo agora')],['Games','#14532d','#a3e635',yt('gameplay')],['Vídeos 360 e VR','#164e63','#22d3ee',yt('vr sbs 3d')]];
-const SERVICOS=[['Netflix','N','#b91c1c','netflix',NF],['YouTube','▶','#dc2626','youtube','https://m.youtube.com'],['Prime','P','#0369a1','primevideo','https://www.primevideo.com'],['Disney+','D+','#1e3a8a','disneyplus','https://www.disneyplus.com'],
-  ['Max','M','#4338ca','max.com','https://www.max.com'],['Globoplay','G','#c2410c','globoplay','https://globoplay.globo.com'],['Pluto TV','TV','#a16207','pluto','https://pluto.tv'],['Twitch','T','#7e22ce','twitch','https://m.twitch.tv']];
+  ['Música','#1e3a8a','#60a5fa',yt('clipes mais tocados')],['Ao vivo','#7f1d1d','#f87171',yt('ao vivo agora')],['Anime','#14532d','#a3e635',yt('anime dublado canal oficial')],['Vídeos 360 e VR','#164e63','#22d3ee',yt('vr sbs 3d')]];
+const SERVICOS=[['Netflix','N','#b91c1c','netflix',NF],['YouTube','▶','#dc2626','youtube','https://m.youtube.com'],['Prime','P','#0369a1','primevideo','https://www.primevideo.com'],['Mercado Play','MP','#ca8a04','mercadolivre','https://play.mercadolivre.com.br/filtrar/gratuito'],
+  ['Plex','PX','#b45309','plex.tv','https://watch.plex.tv'],['Globoplay','G','#c2410c','globoplay','https://globoplay.globo.com'],['Pluto TV','TV','#a16207','pluto','https://pluto.tv'],['Twitch','T','#7e22ce','twitch','https://m.twitch.tv']];
 const tv=painelCanvas(1.9,1.07,1600,900,scene); tv.visible=false;
 { const g=pintar(tv);
   escreve(g,'Início',130,60,44); escreve(g,'O que você quer assistir?',800,60,34,'#c9cce0');
@@ -953,7 +953,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 23)';
+$('erro').textContent='Pronto (versão apk 24)';
 </script>
 </body>
 </html>
