@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 14)</p>
+  <p id="erro">Carregando... (versão apk 16)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -324,27 +324,35 @@ function painelCanvas(w,h,pw,ph,pai){
 }
 // barra de apps
 // teclado
-const LINHAS=['1234567890','qwertyuiop','asdfghjkl.','zxcvbnm-/⌫'];
-const teclado=painelCanvas(1,.5,960,480,scene); teclado.visible=false;
+const LINHAS=['1234567890','qwertyuiop','asdfghjkl.','zxcvbnm-/⌫','@_!#$%&*+?'];
+const teclado=painelCanvas(1,.58,960,560,scene); teclado.visible=false;
+let maiuscula=false;
 function desenhaTeclado(){
-  const d=teclado.userData; d.limpa(); d.g.fillText(texto||'digite a busca',480,40,940);
-  LINHAS.forEach((l,y)=>[...l].forEach((k,x)=>d.g.fillText(k,48+x*96,120+y*80)));
-  ['espaço','ir','fechar'].forEach((t,i)=>d.g.fillText(t,160+i*320,440));
+  const d=teclado.userData; d.limpa(); d.g.fillText(texto||'digite aqui',480,40,940);
+  LINHAS.forEach((l,y)=>[...l].forEach((k,x)=>d.g.fillText(maiuscula?k.toUpperCase():k,48+x*96,120+y*80)));
+  ['⇧','espaço','no campo','ir','fechar'].forEach((t,i)=>d.g.fillText(t,96+i*192,520,180));
 }
 function tecla(uv){
-  const x=uv.x*960, y=(1-uv.y)*480;
+  const x=uv.x*960, y=(1-uv.y)*560;
   if(y<80) return;
-  if(y<400){ const k=LINHAS[Math.floor((y-80)/80)][Math.min(9,Math.floor(x/96))]; texto=k==='⌫'?texto.slice(0,-1):texto+k; }
-  else if(x<320) texto+=' ';
-  else{
-    if(x<640 && texto && ativa) nav('url',ativa.nav,/^\S+\.\S+$/.test(texto)?'https://'+texto:(/youtube/.test(ativa.app||ativa.chave)?'https://m.youtube.com/results?search_query=':'https://www.google.com/search?q=')+encodeURIComponent(texto));
-    teclado.visible=false; return;
+  if(y<480){
+    const k=LINHAS[Math.floor((y-80)/80)][Math.min(9,Math.floor(x/96))];
+    texto=k==='⌫'?texto.slice(0,-1):texto+(maiuscula?k.toUpperCase():k);
+  }else{
+    const i=Math.floor(x/192);
+    if(i===0) maiuscula=!maiuscula;
+    else if(i===1) texto+=' ';
+    else{
+      if(i===2 && ativa){ nav('digitar',ativa.nav,texto); texto=''; }
+      if(i===3 && texto && ativa) nav('url',ativa.nav,/^\S+\.\S+$/.test(texto)?'https://'+texto:(/youtube/.test(ativa.chave)?'https://m.youtube.com/results?search_query=':'https://www.google.com/search?q=')+encodeURIComponent(texto));
+      teclado.visible=false; return;
+    }
   }
   desenhaTeclado();
 }
 function nav(...a){ window.Nav?.postMessage(JSON.stringify(a)); }
 function novaJanela(alt){
-  visaoGeral(false); mostraBiblioteca(false); config.visible=false;
+  visaoGeral(false); mostraBiblioteca(false); config.visible=tv.visible=false;
   const g=new THREE.Group(); scene.add(g);
   const desl=(janelas.length%3)*.25;
   g.position.set(desl,.15,-1.8+desl*.3).applyQuaternion(cam.quaternion).add(cam.position); g.lookAt(cam.position);
@@ -391,6 +399,7 @@ if(window.Nav) Nav.onmessage=e=>{
   const [tipo,id,dado]=JSON.parse(e.data), j=janelas.find(j=>j.nav===id);
   if(!j) return;
   if(tipo==='url'){
+    if(/netflix\.com\/(?:[\w-]+\/)?watch\//.test(dado)){ nav('voltar',id); nav('app',0,dado); return; }
     const v=dado.match(/youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)([\w-]{11})/);
     if(v && j.g.visible){ nav('voltar',id); abrirVideo(v[1],j); }
     return;
@@ -431,6 +440,7 @@ function caixa(g,x,y,w,h,r,cor){ g.fillStyle=cor; g.beginPath(); g.roundRect(x,y
 function escreve(g,t,x,y,tam=30,cor='#fff'){ g.fillStyle=cor; g.font=`600 ${tam}px system-ui`; g.fillText(t,x,y); }
 const APPS=[
   ['⚙','Ajustes','#3f4a5f','#8793ab','apps',()=>mostraConfig(true)],
+  ['N','Netflix','#7f1d1d','#dc2626','apps',()=>abrirSite('netflix',NF)],
   ['G','Google','#2f7de1','#6aa8ff','apps',()=>abrirNavegador('https://www.google.com')],
   ['▶','YouTube','#d92b2b','#ff6b5e','apps',()=>abrirNavegador('https://m.youtube.com')],
   ['W','Wikipédia','#475569','#94a3b8','apps',()=>abrirNavegador('https://pt.m.wikipedia.org')],
@@ -459,21 +469,26 @@ function desenhaBiblioteca(){
 desenhaBiblioteca();
 function mostraBiblioteca(v){
   biblioteca.visible=v; if(!v) return;
-  config.visible=false;
+  config.visible=tv.visible=false;
   biblioteca.position.set(0,0,-1.5).applyQuaternion(cam.quaternion).add(cam.position); biblioteca.lookAt(cam.position);
 }
-const dock=painelCanvas(1.15,.2,1200,200,scene); dock.position.set(0,.92,-.95); dock.rotation.x=-.45;
+const dock=painelCanvas(1.4,.2,1500,200,scene); dock.position.set(0,.92,-.95); dock.rotation.x=-.45;
+const pega=painelCanvas(.55,.09,550,90,dock); pega.position.set(0,-.155,.005);
+{ const c=pintar(pega); escreve(c,'≡  mover barra',275,47,40); }
+const barraApps={g:dock}, DOCK0=dock.position.clone();
+try{ const p=JSON.parse(localStorage.barra); dock.position.fromArray(p); dock.lookAt(cam.position); }catch{}
+setInterval(()=>{ try{ localStorage.barra=JSON.stringify(dock.position.toArray()); }catch{} },3000);
 let hora='', proxHora=0, bateria=null;
 navigator.getBattery?.().then(b=>bateria=b).catch(()=>{});
 function desenhaDock(){
   if(performance.now()<proxHora) return; proxHora=performance.now()+1000;
   const h=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(bateria?'   '+Math.round(bateria.level*100)+'%':'');
   if(h===hora) return; hora=h; const g=pintar(dock);
-  [['▦','Biblioteca'],['❐','Janelas'],['⚙','Ajustes'],['◎','Centro']].forEach(([ic,nome],i)=>{
+  [['▦','Biblioteca'],['❐','Janelas'],['▶','TV'],['⚙','Ajustes'],['◎','Centro']].forEach(([ic,nome],i)=>{
     const x=150+i*300; caixa(g,x-48,14,96,96,48,i?'#454b68':'#eceef5');
     escreve(g,ic,x,64,54,i?'#fff':'#14172a'); escreve(g,nome,x,135,26);
   });
-  escreve(g,h,600,175,28,'#c9cce0');
+  escreve(g,h,1350,175,26,'#c9cce0');
 }
 const fecharTudo=painelCanvas(.7,.14,500,100,scene); fecharTudo.visible=false;
 { const g=pintar(fecharTudo); escreve(g,'Fechar tudo',190,50,40); escreve(g,'✕',430,50,46); }
@@ -491,18 +506,21 @@ function visaoGeral(ligar){
   });
   fecharTudo.position.copy(em(0,-.95)); fecharTudo.lookAt(cam.position);
 }
-const alvos=()=>[dock,biblioteca,config,fecharTudo,teclado,...janelas.flatMap(j=>[j.canto,j.barra,j.tela])].filter(o=>o.visible && o.parent.visible);
+const alvos=()=>[dock,pega,tv,biblioteca,config,fecharTudo,teclado,...janelas.flatMap(j=>[j.canto,j.barra,j.tela])].filter(o=>o.visible && o.parent.visible);
 function tocaMenu(h){
   const o=h.object, u=h.uv;
   if(o===dock){
-    const i=Math.floor(u.x*4);
-    if(i===2){ mostraConfig(!config.visible); return true; }
+    const i=Math.floor(u.x*5);
+    if(i===2){ mostraTV(!tv.visible); return true; }
+    tv.visible=false;
+    if(i===3){ mostraConfig(!config.visible); return true; }
     config.visible=false;
     if(i===0){ visaoGeral(false); mostraBiblioteca(!biblioteca.visible); }
-    else if(i===1) visaoGeral(!visao);
-    else{ visaoGeral(false); mostraBiblioteca(false); zerar=true; biblioteca.visible=true; biblioteca.position.set(0,1.62,-1.5); biblioteca.rotation.set(0,0,0); }
+    else if(i===1){ biblioteca.visible=false; visaoGeral(!visao); }
+    else{ visaoGeral(false); biblioteca.visible=false; zerar=true; }
     return true;
   }
+  if(o===tv){ tocaTV(u); return true; }
   if(o===biblioteca){
     const x=u.x*1500, y=(1-u.y)*900;
     if(x<310){ const f=FILTROS[Math.floor((y-148)/100)]; if(f){ filtro=f[0]; desenhaBiblioteca(); } return true; }
@@ -521,7 +539,7 @@ function tocaMenu(h){
 }
 // Configurações
 const cfg={botoes:{clicar:[105,104,103,102,96],voltar:[97],menu:[108,109,110],centro:[106,107]},duas:false,qualidade:1.1,fps:60,ipd:64,brilho:1,maos:true,pinca:.35,forca:4.5};
-try{ Object.assign(cfg,JSON.parse(localStorage.cfg||'{}')); }catch{}
+try{ Object.assign(cfg,JSON.parse(localStorage.cfg||'{}')); if(!localStorage.leve){ cfg.qualidade=.8; localStorage.leve=1; } }catch{}
 const ciclo=(chave,valores)=>{ cfg[chave]=valores[(valores.indexOf(cfg[chave])+1)%valores.length]; };
 let duasAtual=cfg.duas;
 function aplica(){
@@ -532,7 +550,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Sobre','Home VR 14']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 16']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Qualidade',nomeDe(cfg.qualidade,{0.8:'Leve',1.1:'Média',1.5:'Alta'}),()=>ciclo('qualidade',[.8,1.1,1.5])],
@@ -566,7 +584,7 @@ function desenhaConfig(){
 }
 function mostraConfig(v){
   config.visible=v; if(!v) return;
-  visaoGeral(false); biblioteca.visible=false; desenhaConfig();
+  visaoGeral(false); biblioteca.visible=tv.visible=false; desenhaConfig();
   config.position.set(0,0,-1.45).applyQuaternion(cam.quaternion).add(cam.position); config.lookAt(cam.position);
 }
 function tocaConfig(uv){
@@ -576,12 +594,54 @@ function tocaConfig(uv){
   desenhaConfig();
 }
 aplica();
+// Aba TV
+const NF='https://www.netflix.com/br/';
+function abrirSite(dominio,url){
+  const j=janelas.find(j=>j.nav && j.chave.includes(dominio));
+  if(j){ nav('url',j.nav,url); trazer(j.chave); } else abrirNavegador(url);
+}
+const yt=q=>()=>abrirSite('youtube','https://m.youtube.com/results?search_query='+encodeURIComponent(q));
+const CARTOES=[['Filmes completos','#7c2d12','#f97316',yt('filme completo dublado')],['Trailers','#4c1d95','#a78bfa',yt('trailers dublados')],['Documentários','#064e3b','#34d399',yt('documentário completo')],['Desenhos','#831843','#f472b6',yt('desenhos completos')],
+  ['Música','#1e3a8a','#60a5fa',yt('clipes mais tocados')],['Ao vivo','#7f1d1d','#f87171',yt('ao vivo agora')],['Games','#14532d','#a3e635',yt('gameplay')],['Vídeos 360 e VR','#164e63','#22d3ee',yt('vr sbs 3d')]];
+const SERVICOS=[['Netflix','N','#b91c1c','netflix',NF],['YouTube','▶','#dc2626','youtube','https://m.youtube.com'],['Prime','P','#0369a1','primevideo','https://www.primevideo.com'],['Disney+','D+','#1e3a8a','disneyplus','https://www.disneyplus.com'],
+  ['Max','M','#4338ca','max.com','https://www.max.com'],['Globoplay','G','#c2410c','globoplay','https://globoplay.globo.com'],['Pluto TV','TV','#a16207','pluto','https://pluto.tv'],['Twitch','T','#7e22ce','twitch','https://m.twitch.tv']];
+const tv=painelCanvas(1.9,1.07,1600,900,scene); tv.visible=false;
+{ const g=pintar(tv);
+  escreve(g,'Início',130,60,44); escreve(g,'O que você quer assistir?',800,60,34,'#c9cce0');
+  CARTOES.forEach(([nome,c1,c2],i)=>{
+    const x=50+(i%4)*380, y=120+Math.floor(i/4)*240, d=g.createLinearGradient(x,y,x+360,y+220);
+    d.addColorStop(0,c2); d.addColorStop(1,c1); caixa(g,x,y,360,220,28,d); escreve(g,nome,x+180,y+180,34);
+    escreve(g,'▶',x+180,y+85,70,'rgba(255,255,255,.85)');
+  });
+  escreve(g,'Seus apps',150,640,34);
+  SERVICOS.forEach(([nome,ic,cor],i)=>{
+    const x=130+i*192; caixa(g,x-70,685,140,140,70,cor); escreve(g,ic,x,757,58); escreve(g,nome,x,860,30);
+  });
+}
+function mostraTV(v){
+  tv.visible=v; if(!v) return;
+  visaoGeral(false); biblioteca.visible=config.visible=false;
+  tv.position.set(0,0,-1.5).applyQuaternion(cam.quaternion).add(cam.position); tv.lookAt(cam.position);
+}
+function tocaTV(uv){
+  const x=uv.x*1600, y=(1-uv.y)*900;
+  if(y>=120 && y<590){
+    const c=CARTOES[Math.floor((y-120)/240)*4+Math.min(3,Math.max(0,Math.floor((x-50)/380)))];
+    if(c){ tv.visible=false; c[3](); }
+  }else if(y>670){
+    const s=SERVICOS[Math.floor((x-34)/192)];
+    if(s){ tv.visible=false; abrirSite(s[3],s[4]); }
+  }
+}
 const raio=new THREE.Raycaster();
 function tocarUI(m){
   raio.set(cam.position,m.pos.clone().sub(cam.position).normalize());
   const h=raio.intersectObjects(alvos())[0];
   if(!h) return;
   if(h.object===teclado) return tecla(h.uv);
+  if(h.object===pega){
+    m.janela={j:barraApps,dist:h.distance,mao:m.pos.distanceTo(cam.position),desvio:dock.position.clone().sub(h.point)}; return;
+  }
   if(tocaMenu(h)) return;
   const j=janelas.find(j=>j.g===h.object.parent), i=Math.floor(h.uv.x*5);
   if(j.nav) ativa=j;
@@ -681,7 +741,7 @@ function lerControle(dt){
     if(dono==='pad'){ const v=dir.clone(); v.y+=.8; lancar(v.normalize().multiplyScalar(3+Math.min(segurando,1.5)*2.5)); }
   }
   if(dono==='pad'){ segurando+=dt; bola.position.set(.15,-.2,-.5).applyQuaternion(cam.quaternion).add(cam.position); }
-  if(pad.janela && !janelas.includes(pad.janela.j)) pad.janela=null;
+  if(pad.janela && pad.janela.j!==barraApps && !janelas.includes(pad.janela.j)) pad.janela=null;
   const ey=Math.abs(eixo.y)>.3?eixo.y:0, a=pad.janela;
   if(a){
     if(!a.canto) a.dist=THREE.MathUtils.clamp(a.dist-ey*dt*1.5,.7,5);   // analógico aproxima e afasta
@@ -779,7 +839,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 14)';
+$('erro').textContent='Pronto (versão apk 16)';
 </script>
 </body>
 </html>

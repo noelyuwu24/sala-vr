@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
             (view, msg, origem, principal, resposta) -> { if (principal) comando(msg.getData(), resposta); });
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
@@ -84,11 +85,30 @@ public class MainActivity extends Activity {
                     : android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
                 return;
             }
+            if (cmd.equals("app")) {
+                android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                    .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                    .setPackage("com.netflix.mediaclient")
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (a.getString(2).startsWith("https://www.netflix.com/")) {
+                    i = new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(a.getString(2)))
+                        .setPackage("com.netflix.mediaclient")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                }
+                try {
+                    startActivity(i);
+                } catch (android.content.ActivityNotFoundException x) {
+                    android.widget.Toast.makeText(this, "Instale o app da Netflix", android.widget.Toast.LENGTH_LONG).show();
+                }
+                return;
+            }
             WebView w = abas.get(id);
             if (cmd.equals("abrir")) {
                 w = new WebView(this);
                 w.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
                 w.setFocusable(false);
+                CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
                 w.getSettings().setJavaScriptEnabled(true);
                 w.getSettings().setDomStorageEnabled(true);
                 w.setWebViewClient(new WebViewClient() {
@@ -108,6 +128,12 @@ public class MainActivity extends Activity {
                 return;
             } else if (cmd.equals("url")) {
                 w.loadUrl(a.getString(2));
+            } else if (cmd.equals("digitar")) {
+                w.evaluateJavascript("(function(t){var e=document.activeElement;if(!e||!('value' in e))return;"
+                    + "var p=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;"
+                    + "Object.getOwnPropertyDescriptor(p,'value').set.call(e,t);"
+                    + "e.dispatchEvent(new Event('input',{bubbles:true}));})("
+                    + org.json.JSONObject.quote(a.getString(2)) + ")", null);
             } else if (cmd.equals("voltar")) {
                 if (w.canGoBack()) w.goBack();
             } else if (cmd.equals("rolar")) {
@@ -182,6 +208,12 @@ public class MainActivity extends Activity {
             return true;
         }
         return super.dispatchGenericMotionEvent(e);
+    }
+
+    @Override
+    protected void onPause() {
+        CookieManager.getInstance().flush();   // grava os logins
+        super.onPause();
     }
 
     @Override
