@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 25)</p>
+  <p id="erro">Carregando... (versão apk 26)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -281,7 +281,7 @@ function lerMaos(){
     m.visto=true;
     m.pos.copy(m.alvo[4]).add(m.alvo[8]).multiplyScalar(.5);
     const r=d(4,8)/palma;
-    if(!usandoPad && !m.pinca && r<cfg.pinca){ m.pinca=true; if(palmaParaMim(l,res.handednesses?.[i]?.[0]?.categoryName)){ visaoGeral(false); config.visible=tv.visible=false; mostraBiblioteca(!biblioteca.visible); clique(880); } else if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
+    if(!usandoPad && !m.pinca && r<cfg.pinca){ m.pinca=true; if(!apontaAlgo(m) && palmaParaMim(l,res.handednesses?.[i]?.[0]?.categoryName)){ visaoGeral(false); config.visible=tv.visible=false; mostraBiblioteca(!biblioteca.visible); clique(880); } else if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
     else if(m.pinca && r>cfg.pinca+.2){
       m.pinca=false; soltarPinca(m);
       if(dono===m) arremessa();
@@ -572,7 +572,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 25']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 26']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Correção das lentes',cfg.lente?'Sim':'Não',()=>cfg.lente=!cfg.lente],
@@ -741,10 +741,14 @@ function anima(dt){
   }
 }
 // palma virada para você + pinça = biblioteca
+function apontaAlgo(m){
+  raio.set(cam.position,m.pos.clone().sub(cam.position).normalize());
+  return raio.intersectObjects(alvos()).length>0 || (jogo.visible && raio.ray.distanceToPoint(bola.position)<.2);
+}
 function palmaParaMim(l,lado){
   if(cfg.palma==='Não') return false;
   const z=(l[5].x-l[0].x)*(l[17].y-l[0].y)-(l[5].y-l[0].y)*(l[17].x-l[0].x);
-  const sim=lado==='Left'?z<0:z>0;
+  const sim=lado==='Left'?z>0:z<0;
   return cfg.palma==='Sim'?sim:!sim;
 }
 const raio=new THREE.Raycaster();
@@ -1012,7 +1016,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 25)';
+$('erro').textContent='Pronto (versão apk 26)';
 </script>
 </body>
 </html>
