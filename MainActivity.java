@@ -156,6 +156,11 @@ public class MainActivity extends Activity {
                         return !r.getUrl().toString().startsWith("http");
                     }
                     @Override
+                    public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                        runOnUiThread(() -> recreate());   // recomeça em vez de fechar o app
+                        return true;
+                    }
+                    @Override
                     public void doUpdateVisitedHistory(WebView v, String u, boolean reload) {
                         resposta.postMessage(new JSONArray().put("url").put(id).put(u).toString());
                     }

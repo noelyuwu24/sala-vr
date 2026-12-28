@@ -1,5 +1,16 @@
 plugins { id 'com.android.application' version '8.7.3' }
 android {
+    if (file('chave.p12').exists()) {
+        signingConfigs {
+            debug {
+                storeFile file('chave.p12')
+                storeType 'pkcs12'
+                storePassword 'homevr123'
+                keyAlias 'homevr'
+                keyPassword 'homevr123'
+            }
+        }
+    }
     namespace 'com.homevr.app'
     compileSdk 35
     defaultConfig {

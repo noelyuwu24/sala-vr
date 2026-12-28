@@ -28,7 +28,7 @@ textarea{width:min(90vw,440px);height:52px;border-radius:12px;padding:8px}
   <p>Faça uma pinça (polegar e indicador) para pegar a bola, ou segure um botão do Joy-Con.</p>
   <button id="vr" disabled>Entrar com VR Box</button>
   <button id="tela" disabled>Testar sem VR Box</button>
-  <p id="erro">Carregando... (versão apk 24)</p>
+  <p id="erro">Carregando... (versão apk 25)</p>
 </div>
 <script>
 function avisa(t){var m=document.getElementById('menu');m.style.display='flex';document.getElementById('erro').textContent=t;}
@@ -208,7 +208,7 @@ onmessage=async e=>{
       postMessage({pronto:true});
     }else{
       const i=performance.now(), r=d.detectForVideo(m.foto,m.t); m.foto.close();
-      postMessage({landmarks:r.landmarks,custo:performance.now()-i});
+      postMessage({landmarks:r.landmarks,handednesses:r.handednesses,custo:performance.now()-i});
     }
   }catch(x){ postMessage({erro:String(x.message||x)}); }
 };`;
@@ -249,6 +249,7 @@ function lerMaos(){
   const pode=video.currentTime!==ultimoFrame && agora-ultimaDet>=intervalo;
   let res;
   if(operario){
+    if(ocupado && agora-ultimaDet>3000) ocupado=false;   // destrava se uma leitura se perder
     if(pode && !ocupado){
       ocupado=true; ultimaDet=agora; ultimoFrame=video.currentTime;
       cam.updateMatrixWorld(); const pose=cam.matrixWorld.clone();
@@ -280,7 +281,7 @@ function lerMaos(){
     m.visto=true;
     m.pos.copy(m.alvo[4]).add(m.alvo[8]).multiplyScalar(.5);
     const r=d(4,8)/palma;
-    if(!usandoPad && !m.pinca && r<cfg.pinca){ m.pinca=true; if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
+    if(!usandoPad && !m.pinca && r<cfg.pinca){ m.pinca=true; if(palmaParaMim(l,res.handednesses?.[i]?.[0]?.categoryName)){ visaoGeral(false); config.visible=tv.visible=false; mostraBiblioteca(!biblioteca.visible); clique(880); } else if(jogo.visible && m.pos.distanceTo(bola.position)<.25) pegar(m); else tocarUI(m); }
     else if(m.pinca && r>cfg.pinca+.2){
       m.pinca=false; soltarPinca(m);
       if(dono===m) arremessa();
@@ -324,19 +325,22 @@ function painelCanvas(w,h,pw,ph,pai){
 }
 // barra de apps
 // teclado
-const LINHAS=['1234567890','qwertyuiop','asdfghjkl.','zxcvbnm-/⌫','@_!#$%&*+?'];
-const teclado=painelCanvas(1,.58,960,560,scene); teclado.visible=false;
+const LINHAS=['1234567890','qwertyuiop','áâãàéêíóôõ','asdfghjkl.','zxcvbnm-/⌫','@_!#$%&úç?'];
+const teclado=painelCanvas(1.25,.833,960,640,scene); teclado.visible=false;
+const pegaT=painelCanvas(.5,.07,500,70,teclado); pegaT.position.set(0,-.47,.005);
+{ const g=pegaT.userData.g; pegaT.userData.limpa(); g.fillText('≡  mover teclado',250,37); }
+const barraTeclado={g:teclado};
 let maiuscula=false;
 function desenhaTeclado(){
   const d=teclado.userData; d.limpa(); d.g.fillText(texto||'digite aqui',480,40,940);
   LINHAS.forEach((l,y)=>[...l].forEach((k,x)=>d.g.fillText(maiuscula?k.toUpperCase():k,48+x*96,120+y*80)));
-  ['⇧','espaço','no campo','ir','fechar'].forEach((t,i)=>d.g.fillText(t,96+i*192,520,180));
+  ['⇧','espaço','no campo','ir','fechar'].forEach((t,i)=>d.g.fillText(t,96+i*192,600,180));
 }
 function tecla(uv){
-  const x=uv.x*960, y=(1-uv.y)*560;
+  const x=uv.x*960, y=(1-uv.y)*640;
   if(y<80) return;
-  if(y<480){
-    const k=LINHAS[Math.floor((y-80)/80)][Math.min(9,Math.floor(x/96))];
+  if(y<560){
+    const k=LINHAS[Math.min(5,Math.floor((y-80)/80))][Math.min(9,Math.floor(x/96))];
     texto=k==='⌫'?texto.slice(0,-1):texto+(maiuscula?k.toUpperCase():k);
   }else{
     const i=Math.floor(x/192);
@@ -354,15 +358,19 @@ function nav(...a){ window.Nav?.postMessage(JSON.stringify(a)); }
 function novaJanela(alt){
   visaoGeral(false); mostraBiblioteca(false); config.visible=tv.visible=false;
   const g=new THREE.Group(); scene.add(g);
-  const desl=(janelas.length%3)*.25;
-  g.position.set(desl,.15,-1.8+desl*.3).applyQuaternion(cam.quaternion).add(cam.position); g.lookAt(cam.position);
+  const yaw=new THREE.Euler().setFromQuaternion(cam.quaternion,'YXZ').y;
+  const angulo=p=>Math.atan2(-(p.x-cam.position.x),-(p.z-cam.position.z));
+  const usados=janelas.filter(j=>j.g.visible).map(j=>angulo(j.g.position));
+  const livre=[0,-.9,.9,-1.8,1.8,2.7].find(d=>usados.every(u=>Math.abs(Math.atan2(Math.sin(yaw+d-u),Math.cos(yaw+d-u)))>.75))??0;
+  g.position.set(-Math.sin(yaw+livre)*1.8,.1,-Math.cos(yaw+livre)*1.8).add(cam.position); g.lookAt(cam.position);
+  g.scale.setScalar(.6);
   const barra=painelCanvas(1.6,.16,1000,100,g); barra.position.y=alt/2+.09;
   const canto=painelCanvas(.18,.18,100,100,g); canto.position.set(.8,-alt/2,.012);
   { const c=canto.userData.g; canto.userData.tex.needsUpdate=true; c.strokeStyle='#fff'; c.lineWidth=12; c.lineCap='round'; c.beginPath(); c.arc(20,20,60,0,Math.PI/2); c.stroke(); }
   canto.position.set(.83,-alt/2-.03,.012);
   const puxador=painelCanvas(.6,.05,600,50,g); puxador.position.set(0,-alt/2-.09,.005);
   { const c=puxador.userData.g; caixa(c,0,0,600,50,25,'#eceef5'); puxador.userData.tex.needsUpdate=true; }
-  const j={g,alt,barra,canto,puxador,quadros:[],tempo:[0,0],tocando:true}; janelas.push(j); return j;
+  const j={nasce:true,g,alt,barra,canto,puxador,quadros:[],tempo:[0,0],tocando:true}; janelas.push(j); return j;
 }
 function barraTexto(j,itens){ const d=j.barra.userData; d.limpa(); itens.forEach((t,i)=>d.g.fillText(t,100+i*200,50)); }
 function trazer(chave){
@@ -520,7 +528,7 @@ function visaoGeral(ligar){
   });
   fecharTudo.position.copy(em(0,-.95)); fecharTudo.lookAt(cam.position);
 }
-const alvos=()=>[dock,pega,tv,biblioteca,config,fecharTudo,teclado,...janelas.flatMap(j=>[j.canto,j.puxador,j.barra,j.tela])].filter(o=>o.visible && o.parent.visible);
+const alvos=()=>[dock,pegaT,pega,tv,biblioteca,config,fecharTudo,teclado,...janelas.flatMap(j=>[j.canto,j.puxador,j.barra,j.tela])].filter(o=>o.visible && o.parent?.visible);
 function tocaMenu(h){
   const o=h.object, u=h.uv;
   if(o===dock){
@@ -552,7 +560,7 @@ function tocaMenu(h){
   return false;
 }
 // Configurações
-const cfg={lente:true,botoes:{clicar:[105,104,103,102,96],voltar:[97],menu:[108,109,110],centro:[106,107]},duas:false,qualidade:1.1,fps:60,ipd:64,brilho:1,maos:true,pinca:.35,forca:4.5};
+const cfg={palma:'Sim',lente:true,botoes:{clicar:[105,104,103,102,96],voltar:[97],menu:[108,109,110],centro:[106,107]},duas:false,qualidade:1.1,fps:60,ipd:64,brilho:1,maos:true,pinca:.35,forca:4.5};
 try{ Object.assign(cfg,JSON.parse(localStorage.cfg||'{}')); if(!localStorage.leve){ cfg.qualidade=.8; localStorage.leve=1; } }catch{}
 const ciclo=(chave,valores)=>{ cfg[chave]=valores[(valores.indexOf(cfg[chave])+1)%valores.length]; };
 let duasAtual=cfg.duas;
@@ -564,7 +572,7 @@ function aplica(){
 }
 const nomeDe=(v,m)=>m[v]??v;
 const SECOES=[
- ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 24']]],
+ ['Geral',()=>[['Hora e bateria',hora],['Centralizar visão','›',()=>zerar=true],['Fechar todas as janelas','›',()=>[...janelas].forEach(fechar)],['Barra no lugar original','›',()=>{ barraApps.alvoPos=null; dock.position.copy(DOCK0); dock.rotation.set(-.45,0,0); }],['Sobre','Home VR 25']]],
  ['Rede',()=>[['Wi-Fi (sai do VR)','›',()=>nav('android',0,'wifi')],['Bluetooth / Joy-Con (sai do VR)','›',()=>nav('android',0,'bt')]]],
  ['Tela',()=>[
    ['Correção das lentes',cfg.lente?'Sim':'Não',()=>cfg.lente=!cfg.lente],
@@ -579,6 +587,7 @@ const SECOES=[
    ['Duas mãos (mais pesado)',cfg.duas?'Sim':'Não',()=>cfg.duas=!cfg.duas],
    ['Rastreamento',(operario?'2º plano':'normal')+' · '+Math.round(custo)+' ms'],
    ['Mostrar pontos da mão',cfg.maos?'Sim':'Não',()=>cfg.maos=!cfg.maos],
+   ['Menu pela palma',cfg.palma,()=>ciclo('palma',['Sim','Invertido','Não'])],
    ['Sensibilidade da pinça',nomeDe(cfg.pinca,{0.25:'Baixa',0.35:'Média',0.45:'Alta'}),()=>ciclo('pinca',[.25,.35,.45])],
    ['Força do arremesso',nomeDe(cfg.forca,{3:'Fraca',4.5:'Média',6:'Forte'}),()=>ciclo('forca',[3,4.5,6])]]]];
 let secao=0;
@@ -695,12 +704,59 @@ function desenhaOlho(comLente,w,h){
   renderer.setRenderTarget(null); matLente.uniforms.t.value=alvoLente.texture;
   renderer.render(cenaLente,camLente);
 }
+// Sons, destaques, animações e menu pela palma
+let audio=null;
+function clique(f=660){
+  try{
+    audio??=new AudioContext(); audio.resume();
+    const o=audio.createOscillator(), g=audio.createGain(), t=audio.currentTime;
+    o.frequency.value=f; g.gain.setValueAtTime(.12,t); g.gain.exponentialRampToValueAtTime(.001,t+.08);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t+.09);
+  }catch{}
+}
+const brilho=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.18,depthTest:false}));
+brilho.renderOrder=8; brilho.raycast=()=>{};
+function destaca(h){
+  brilho.removeFromParent(); if(!h) return;
+  const o=h.object, u=h.uv;
+  if(o===biblioteca){
+    const c=Math.floor((u.x*1500-345)/285), l=Math.floor(((1-u.y)*900-140)/250);
+    if(c<0||c>3||l<0||!lista()[l*4+c]) return;
+    brilho.scale.set(.23,.23,1); brilho.position.set(((485+c*285)/1500-.5)*1.8,(.5-(225+l*250)/900)*1.08,.01);
+  }else if(o===dock){
+    const i=Math.min(4,Math.floor(u.x*5)); brilho.scale.set(.13,.13,1); brilho.position.set(((150+i*300)/1500-.5)*1.4,.036,.01);
+  }else return;
+  o.add(brilho);
+}
+const antesVisivel=new Map();
+function anima(dt){
+  const k=1-Math.exp(-dt*14);
+  for(const p of [biblioteca,config,tv,teclado]){
+    if(p.visible && !antesVisivel.get(p)) p.scale.setScalar(.8);
+    antesVisivel.set(p,p.visible); p.scale.lerp(V(1,1,1),k);
+  }
+  for(const j of janelas) if(j.nasce){
+    j.g.scale.setScalar(THREE.MathUtils.lerp(j.g.scale.x,1,k));
+    if(j.g.scale.x>.99 || maos.some(m=>m.janela?.j===j)){ j.nasce=false; if(j.g.scale.x>.99) j.g.scale.setScalar(1); }
+  }
+}
+// palma virada para você + pinça = biblioteca
+function palmaParaMim(l,lado){
+  if(cfg.palma==='Não') return false;
+  const z=(l[5].x-l[0].x)*(l[17].y-l[0].y)-(l[5].y-l[0].y)*(l[17].x-l[0].x);
+  const sim=lado==='Left'?z<0:z>0;
+  return cfg.palma==='Sim'?sim:!sim;
+}
 const raio=new THREE.Raycaster();
 function tocarUI(m){
   raio.set(cam.position,m.pos.clone().sub(cam.position).normalize());
   const h=raio.intersectObjects(alvos())[0];
   if(!h) return;
+  clique();
   if(h.object===teclado) return tecla(h.uv);
+  if(h.object===pegaT){
+    m.janela={j:barraTeclado,dist:h.distance,mao:m.pos.distanceTo(cam.position),desvio:teclado.position.clone().sub(h.point)}; return;
+  }
   if(h.object===pega){
     m.janela={j:barraApps,dist:h.distance,mao:m.pos.distanceTo(cam.position),desvio:dock.position.clone().sub(h.point)}; return;
   }
@@ -722,7 +778,7 @@ function tocarUI(m){
     if(x<265) return nav('recarregar',j.nav);
     if(x<345) return nav('url',j.nav,j.chave);
     texto=''; desenhaTeclado(); teclado.visible=true;
-    teclado.position.set(0,-.3,-.9).applyQuaternion(cam.quaternion).add(cam.position); return teclado.lookAt(cam.position);
+    barraTeclado.alvoPos=null; teclado.position.set(0,-.3,-1.05).applyQuaternion(cam.quaternion).add(cam.position); return teclado.lookAt(cam.position);
   }
   if(h.object===j.barra){
     if(i===4) return fechar(j);
@@ -733,7 +789,7 @@ function tocarUI(m){
     }
     if(j.nav && i===1){
       texto=''; desenhaTeclado(); teclado.visible=true;
-      teclado.position.set(0,-.3,-.9).applyQuaternion(cam.quaternion).add(cam.position); return teclado.lookAt(cam.position);
+      barraTeclado.alvoPos=null; teclado.position.set(0,-.3,-1.05).applyQuaternion(cam.quaternion).add(cam.position); return teclado.lookAt(cam.position);
     }
     if(j.nav && i===3) return nav('rolar',j.nav,h.uv.y>.5?-300:300);
   }
@@ -750,7 +806,7 @@ function mira(m){
   if(!p){ p=new THREE.Mesh(new THREE.RingGeometry(.008,.014,20),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false})); p.renderOrder=9; scene.add(p); miras.set(m,p); }
   raio.set(cam.position,m.pos.clone().sub(cam.position).normalize());
   const h=raio.intersectObjects(alvos())[0];
-  p.visible=!!h;
+  p.visible=!!h; destaca(h);
   if(h){ p.position.copy(h.point); p.quaternion.copy(cam.quaternion); p.scale.setScalar(h.distance*(m.pinca?.6:1)); }
 }
 function arrastar(m){
@@ -837,7 +893,7 @@ function lerControle(dt){
       while(t-historia[0].t>.4) historia.shift();
     } else bola.position.set(.15,-.2,-.5).applyQuaternion(cam.quaternion).add(cam.position);
   }
-  if(pad.janela && pad.janela.j!==barraApps && !janelas.includes(pad.janela.j)) pad.janela=null;
+  if(pad.janela && pad.janela.j!==barraApps && pad.janela.j!==barraTeclado && !janelas.includes(pad.janela.j)) pad.janela=null;
   const ey=Math.abs(eixo.y)>.3?eixo.y:0, a=pad.janela;
   if(a){
     if(!a.canto) a.dist=THREE.MathUtils.clamp(a.dist-ey*dt*1.5,.7,5);   // analógico aproxima e afasta
@@ -899,6 +955,9 @@ function suaviza(dt){
 }
 let cinema=false;
 function quadro(t){
+  try{ passo(t); }catch(e){ stMao='Erro: '+String(e.message).slice(0,30); console.error(e); }
+}
+function passo(t){
   const temVideo=janelas.some(j=>j.video);
   if(t-antes<1000/(temVideo?Math.min(cfg.fps,30):cfg.fps)-2) return;
   if(temVideo!==cinema){
@@ -907,7 +966,7 @@ function quadro(t){
     else if(!cinema) trocaAmbiente(ambiente);
   }
   const dt=Math.min((t-antes)/1000,.033); antes=t;
-  cabeca(); lerMaos(); suaviza(dt); lerControle(dt); fisica(dt); desenhaPainel(); desenhaDock();
+  cabeca(); lerMaos(); suaviza(dt); anima(dt); lerControle(dt); fisica(dt); desenhaPainel(); desenhaDock();
   const w=innerWidth,h=innerHeight, n=estereo?2:1;
   renderer.setScissorTest(true);
   const misto=ambiente===ambientes.length;
@@ -953,7 +1012,7 @@ async function entrar(vr){
 $('vr').onclick=()=>entrar(true);
 $('tela').onclick=()=>entrar(false);
 $('vr').disabled=$('tela').disabled=false;
-$('erro').textContent='Pronto (versão apk 24)';
+$('erro').textContent='Pronto (versão apk 25)';
 </script>
 </body>
 </html>
